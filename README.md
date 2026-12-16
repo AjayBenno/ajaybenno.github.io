@@ -10,8 +10,9 @@ use **Deploy from a branch** with **Enforce HTTPS** enabled. There is no local
 build step or custom deployment workflow.
 
 1. Edit [index.html](index.html) for the homepage, [career.js](career.js) for
-   the work history and timeline, or [scenes.js](scenes.js) for illustrations.
-   The card styles are in [style.css](style.css) and [theme.js](theme.js)
+   the work history and timeline, [world.js](world.js) for the skyline, or
+   [sprites.js](sprites.js) for the animated characters.
+   The menu styles are in [style.css](style.css) and [theme.js](theme.js)
    remembers the visitor’s light or dark mode preference.
 2. Preview from the repository root with `python3 -m http.server 8000 --bind 127.0.0.1`
    and open [localhost:8000](http://localhost:8000/).

@@ -5,32 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Ajay Benno · New York</title>
     <script src="theme.js"></script>
-    <link rel="stylesheet" href="style.css?v=2" />
-    <script src="scenes.js" defer></script>
-    <script src="career.js?v=2" defer></script>
+    <link rel="stylesheet" href="style.css?v=3" />
+    <script src="sprites.js" defer></script>
+    <script src="world.js" defer></script>
+    <script src="career.js?v=3" defer></script>
   </head>
   <body>
+    <canvas id="world" aria-hidden="true"></canvas>
     <main>
       <header>
-        <div class="portrait">
-          <img src="ajay.jpg" width="92" height="92" alt="Ajay Benno" />
-        </div>
-        <div>
-          <h1>
-            Hi, I’m
-            <span
-              >Ajay<svg viewBox="0 0 120 15" aria-hidden="true">
-                <path
-                  d="M2 11Q52 -2 117 5Q79 4 30 13"
-                  fill="none"
-                  stroke="#f35d36"
-                  stroke-width="3"
-                  stroke-linecap="round"
-                /></svg></span
-            >.
-          </h1>
-          <p>Software engineer in New York City</p>
-        </div>
+        <button id="home" aria-label="Back to title">
+          <img src="ajay.jpg" alt="" />Ajay Benno
+        </button>
         <nav aria-label="Contact and appearance">
           <a
             href="https://www.linkedin.com/in/ajaybenno/"
@@ -73,26 +59,27 @@
           </button>
         </nav>
       </header>
-      <section aria-label="Work history" aria-roledescription="carousel">
-        <div id="years" role="group" aria-label="Jump to year">
-          <div id="tenure"></div>
+      <section id="intro">
+        <div>
+          <h1>Hi, I’m Ajay.</h1>
+          <p>Software engineer in New York City</p>
         </div>
-        <div id="file">
-          <div id="tabs"></div>
-          <div id="deck" aria-live="polite" aria-atomic="true"></div>
-          <div class="ring"></div>
-          <div class="ring"></div>
+        <button id="start">Scroll to start <span>▼</span></button>
+      </section>
+      <section id="party" aria-label="Work history" inert>
+        <div class="heading">
+          <h2>Work history</h2>
+          <div id="years" aria-label="Jump to year"></div>
         </div>
-        <div class="controls">
-          <button id="prev" aria-label="Newer job">
-            <svg viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8" /></svg>
-          </button>
-          <div id="count"></div>
-          <button id="next" aria-label="Older job">
-            <svg viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8" /></svg>
-          </button>
-        </div>
-        <small>Scroll or drag to flip</small>
+        <div id="roster"></div>
+        <div id="detail" aria-live="polite"></div>
+        <footer>
+          <button id="back">◀ Title</button><span>Scroll or select a job</span>
+          <div>
+            <button id="prev" aria-label="Newer job">▲</button
+            ><button id="next" aria-label="Older job">▼</button>
+          </div>
+        </footer>
       </section>
     </main>
   </body>
