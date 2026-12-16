@@ -29,6 +29,7 @@ body {
     24px/1 Jersey,
     monospace;
   color: var(--type);
+  transition: color 1.2s;
   touch-action: pinch-zoom;
   user-select: none;
 }
@@ -97,6 +98,9 @@ footer,
 .heading {
   border: 3px solid var(--ink);
   background: var(--panel);
+  transition:
+    background-color 1.2s,
+    box-shadow 1.2s;
   box-shadow:
     inset 0 -5px var(--edge),
     inset 0 3px #ffffff54,
@@ -235,7 +239,9 @@ p {
 #party > * {
   transition:
     transform 0.55s cubic-bezier(0.18, 0.83, 0.18, 1.08),
-    opacity 0.32s;
+    opacity 0.32s,
+    background-color 1.2s,
+    box-shadow 1.2s;
   opacity: 0;
 }
 .heading,
@@ -308,7 +314,10 @@ h2 {
   align-items: center;
   gap: 2%;
   padding: 0 4% 4px 1%;
-  transition: transform 0.18s;
+  transition:
+    transform 0.18s,
+    background-color 0.32s,
+    box-shadow 0.32s;
   min-height: 0;
 }
 #roster button:hover {

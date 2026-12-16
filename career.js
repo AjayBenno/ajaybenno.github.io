@@ -198,11 +198,15 @@ function paintParty(t) {
 }
 let previous = -1000;
 function paint(now) {
-  if (!reduced.matches && now - previous > 48) {
-    const time = reduced.matches ? 0 : now / 1000;
-    if (current < 0) drawWorld(time);
-    else paintParty(time);
-    previous = now;
+  if (!reduced.matches) {
+    const time = now / 1000;
+    const changing = advanceTime(now);
+    const idleFrame = now - previous > 48;
+    if (changing || (current < 0 && idleFrame)) drawWorld(time);
+    if (idleFrame) {
+      if (current >= 0) paintParty(time);
+      previous = now;
+    }
   }
   requestAnimationFrame(paint);
 }
@@ -211,8 +215,15 @@ function refresh() {
   drawWorld(0);
   paintParty(0);
 }
-reduced.addEventListener("change", refresh);
+function updateLighting() {
+  changeTime(performance.now(), reduced.matches);
+  if (reduced.matches) drawWorld(0);
+}
+reduced.addEventListener("change", () => {
+  updateLighting();
+  refresh();
+});
 window.addEventListener("resize", refresh);
-window.addEventListener("themechange", refresh);
+window.addEventListener("themechange", updateLighting);
 refresh();
 requestAnimationFrame(paint);
