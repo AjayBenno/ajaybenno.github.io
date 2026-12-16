@@ -1,65 +1,112 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no"/>
-  <title>Ajay Benno</title>
-
-  <!-- CSS  -->
-  <script src = "https://use.fontawesome.com/6bcf5fe29d.js"></script>
-  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
-  <link href="css/materialize.css" type="text/css" rel="stylesheet" media="screen,projection"/>
-  <link href="css/style2.css" type="text/css" rel="stylesheet" media="screen,projection"/>
-</head>
-<body class = "grey lighten-1">
-  <div class="container"  >
-        <br><br>
-        <h1 class="header center white-text text-lighten-2">Ajay Benno</h1>
-<!--         <div class="row center">
-          <h5 class="header col s12 light">Student, Programmer, and Engineer</h5>
-        </div> -->
-        <br><br>
-    <div class="section" id="section-test">
-
-      <!--   Icon Section   -->
-      <div class="row">
-	<div class ="col s6 offset-s3 m4 offset-m4 center-align">
-            <img class="circle responsive-img center-align z-depth-5" src="prof1.jpg">   
-    	</div>
-      </div>
-      <div class ="row">
-        <div class="row center">
-          <h5 class="header col s12 light">Software Engineer at <a href="http://www.yext.com">Yext </a></p>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ajay Benno · New York</title>
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="style.css" />
+    <script src="scenes.js" defer></script>
+    <script src="career.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="portrait">
+          <img src="ajay.jpg" width="92" height="92" alt="Ajay Benno" />
         </div>
-	</div>
-      <div class ="row">
-        <div class="col m4 offset-m4 s4 offset-s4 center-align ">
-          <a class="btn-floating pulse" href="AjayBenno.pdf"><i class="material-icons" aria-hidden="true">verified_user</i></a>
-          Resume
-	      </div>
-
-      </div>
-      <div class="row">
-        <div class="col m4 offset-m4 s4 offset-s4 center-align ">
-		<a href="http://linkedin.com/in/AjayBenno"><i class="fa fa-linkedin-square fa-2x vertical-align" aria-hidden="true"></i></a>
-		<a href="http://github.com/AjayBenno"><i class="fa fa-github fa-2x" aria-hidden="true"></i></a>
-		<a href="mailto:ajay.benno@gmail.com" target"_top"><i class="fa fa-envelope fa-2x" aria-hidden="true"></i></a>
+        <div>
+          <h1>
+            Hi, I’m
+            <span
+              >Ajay<svg viewBox="0 0 120 15" aria-hidden="true">
+                <path
+                  d="M2 11Q52 -2 117 5Q79 4 30 13"
+                  fill="none"
+                  stroke="#f35d36"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                /></svg></span
+            >.
+          </h1>
+          <p>Software engineer in New York City</p>
         </div>
-      </div>
-    </div>
-  </div>
-
-  <!--  Scripts-->
-  <script src="https://code.jquery.com/jquery-2.1.1.min.js"></script>
-  <script src="js/materialize.js"></script>
-  <script src="js/init.js"></script>
-
-  <script>
-	$(document).ready(function(){
-		    var options = [ {selector: '#section-test', offset: 200, callback: function(el) {
-		          Materialize.fadeInImage($(el));} }];
-		    Materialize.scrollFire(options);
-		    });
-  </script>
+        <nav aria-label="Contact and appearance">
+          <a
+            href="https://www.linkedin.com/in/ajaybenno/"
+            aria-label="LinkedIn"
+            title="LinkedIn"
+            ><svg viewBox="0 0 24 24">
+              <path
+                d="M3 1h18a2 2 0 012 2v18a2 2 0 01-2 2H3a2 2 0 01-2-2V3a2 2 0 012-2m1.5 8v10.5H8V9zm1.75-5.4a1.94 1.94 0 100 3.88 1.94 1.94 0 000-3.88M10 9v10.5h3.4V14c0-3.4 3.9-3.4 3.9 0v5.5h3.4v-6.7c0-5-5.3-4.9-7.3-2.4V9z"
+                fill-rule="evenodd"
+              /></svg
+          ></a>
+          <a
+            href="https://github.com/AjayBenno"
+            aria-label="GitHub"
+            title="GitHub"
+            ><svg viewBox="0 0 24 24">
+              <path
+                d="M12 .5A11.8 11.8 0 008.3 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.9 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.6-.3-5.4-1.3-5.4-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 016 0C17.5 4.7 18.5 5 18.5 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.4 5.9.5.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A11.8 11.8 0 0012 .5"
+              /></svg
+          ></a>
+          <a
+            href="mailto:ajay.benno@gmail.com"
+            aria-label="Email Ajay"
+            title="Email Ajay"
+            ><svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <rect x="1.5" y="4" width="21" height="16" rx="3" />
+              <path d="m2 6 10 8 10-8" /></svg
+          ></a>
+          <button id="theme" aria-label="Dark mode" title="Toggle dark mode">
+            <svg
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              fill="none"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            >
+              <path
+                class="moon"
+                d="M21 14A9.4 9.4 0 0 1 10 3a9.4 9.4 0 1 0 11 11Z"
+              />
+              <g class="sun">
+                <circle cx="12" cy="12" r="4" />
+                <path
+                  d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"
+                />
+              </g>
+            </svg>
+          </button>
+        </nav>
+      </header>
+      <section aria-label="Work history" aria-roledescription="carousel">
+        <div id="years" role="group" aria-label="Jump to year">
+          <div id="tenure"></div>
+        </div>
+        <div id="file">
+          <div id="tabs"></div>
+          <div id="deck" aria-live="polite" aria-atomic="true"></div>
+          <div class="ring"></div>
+          <div class="ring"></div>
+        </div>
+        <div class="controls">
+          <button id="prev" aria-label="Newer job">
+            <svg viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8" /></svg>
+          </button>
+          <div id="count"></div>
+          <button id="next" aria-label="Older job">
+            <svg viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8" /></svg>
+          </button>
+        </div>
+        <small>Scroll or drag to flip</small>
+      </section>
+    </main>
   </body>
 </html>
