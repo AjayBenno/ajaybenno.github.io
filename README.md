@@ -42,6 +42,3 @@ domain and `https://ajaybenno.github.io/` also redirect to the HTTPS site.
 Run `curl -IL https://www.ajaybenno.com/` to check for a 301 redirect followed
 by a 200 response. With proxying enabled, DNS queries return Cloudflare IP
 addresses for `www`.
-
-Cloudflare rewrites the email link for spam protection, so the live HTML can
-differ from the checked-in file even after a successful deployment.
