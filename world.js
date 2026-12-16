@@ -191,6 +191,48 @@ function prepareWorld() {
       night ? "#101431" : "#143c4e",
     );
 }
+function drawKathleen(x, y, t) {
+  const ink = "#191934";
+  const p = (...args) => block(ctx, ...args);
+  ctx.save();
+  ctx.translate(x, y);
+  for (const foot of [-6, 1]) {
+    p(foot, -10, 5, 10, ink);
+    p(foot + 1, -7, 2, 4, "#544779");
+    p(foot - 1, -2, 7, 3, ink);
+    p(foot - 1, 0, 7, 1, "#f8dcce");
+  }
+  ctx.translate(0, round(sin(t * 2 + 0.6) * 0.65));
+  p(-9, -23, 18, 16, ink);
+  p(-11, -20, 22, 10, ink);
+  p(-10, -19, 20, 7, "#6543bc");
+  p(-7, -20, 14, 11, "#8554e3");
+  p(-7, -11, 14, 2, "#502c98");
+  p(7, -19, 3, 5, "#ab87ff");
+  p(8, -12, 2, 2, "#ffbc91");
+  p(-12, -13, 4, 2, "#f6a47d");
+  p(-10, -24, 20, 5, "#a37af9");
+  p(-9, -21, 18, 3, "#513089");
+  disc(ctx, -1, -30, 11, 10, ink);
+  disc(ctx, -1, -30, 9, 9, "#49303b");
+  const breeze = round(sin(t * 2.6));
+  for (let i = 0; i < 16; i++) {
+    const left = -11 + i + (i > 10 ? 1 : 0);
+    const end = -15 - Math.abs(i - 7) * 0.55 + sin(i * 1.4);
+    const drift = i < 6 ? breeze - 1 : breeze;
+    p(left, -31, 2, 11, ink);
+    p(left + drift, -22, 2, end + 23, ink);
+    p(left + drift, -24, 1, end + 23, i % 4 ? "#402739" : "#775045");
+  }
+  p(-9, -35, 4, 1, "#82594c");
+  p(-6, -36, 5, 1, "#684449");
+  p(1, -36, 3, 1, "#976454");
+  p(5, -34, 2, 4, "#684449");
+  p(7, -28, 2, 3, "#f7a475");
+  p(8, -26, 3, 3, "#ffda68");
+  p(9, -25, 1, 1, ink);
+  ctx.restore();
+}
 function drawWorld(t) {
   ctx.drawImage(landscape, 0, 0);
   const mid = round(width / 2),
@@ -211,8 +253,8 @@ function drawWorld(t) {
     bag = "#bf563a",
     shine = "#ff9d51";
   ctx.save();
-  ctx.translate(mid - 6, base);
-  disc(ctx, 4, 0, 23, 3, "#17193577");
+  ctx.translate(mid - 15, base);
+  disc(ctx, 17, 0, 35, 3, "#17193577");
   for (const x of [-7, 2]) {
     p(x, -11, 6, 11, line);
     p(x + 1, -9, 3, 6, coat);
@@ -255,7 +297,8 @@ function drawWorld(t) {
   p(-2, -39, 4, 1, "#6a5370");
   ctx.restore();
   ctx.save();
-  ctx.translate(mid + 14, base - 7);
+  drawKathleen(mid + 7, base, t);
+  ctx.translate(mid + 29, base - 7);
   disc(ctx, 0, 0, 7, 8, line);
   disc(ctx, 0, -1, 6, 6, "#5c69dc");
   for (const s of [-1, 1]) {
