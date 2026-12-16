@@ -837,3 +837,8 @@ nav a svg:not([fill]) {
     max-height: 50px;
   }
 }
+@media (max-width: 389px) {
+  article[data-brand="cmu"] .scene {
+    height: 35%;
+  }
+}

@@ -41,15 +41,16 @@ const jobs = [
   ],
   [
     "Carnegie Mellon",
-    "Dec 2017 – Dec 2018",
+    "Class of 2019",
     [
+      ["B.S. in Electrical and Computer Engineering", "May 2019"],
       ["Teaching Assistant", "Aug – Dec 2018"],
       ["Undergraduate Researcher", "Dec 2017 – May 2018"],
     ],
     "database",
     "Academia",
     2017.92,
-    2019,
+    2019.42,
   ],
 ].map(([company, date, title, scene, area, start, end]) => ({
   company,
