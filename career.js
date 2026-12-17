@@ -131,7 +131,7 @@ prev.onclick = () => select(current - 1);
 next.onclick = () => select(current + 1);
 window.addEventListener("keydown", (e) => {
   if (e.altKey || e.ctrlKey || e.metaKey) return;
-  if ((e.key === "Enter" || e.key === " ") && e.target.closest("button"))
+  if ((e.key === "Enter" || e.key === " ") && e.target.closest("button, a"))
     return;
   const index = {
     ArrowDown: current + 1,

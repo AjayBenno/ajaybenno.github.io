@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Pinefall · Pip’s winter adventure</title>
+    <link rel="stylesheet" href="snow.css" />
+    <script type="module" src="game.js"></script>
+  </head>
+  <body>
+    <canvas
+      id="snow"
+      aria-label="Pinefall. Drag anywhere or use WASD or the arrow keys to move Pip. Walk near trees, villagers or bears to interact."
+    ></canvas>
+    <header>
+      <a href="../" aria-label="Exit to Ajay’s site">‹</a>
+      <div id="player">Pip <span id="hp"></span></div>
+      <div class="bag"><span id="logs"></span><span id="coins"></span></div>
+      <button id="shop">Gear</button>
+    </header>
+    <div id="stick"><i></i></div>
+    <footer>
+      <div id="hint"></div>
+      <div id="mission" role="status"></div>
+    </footer>
+    <dialog>
+      <h1>Pinefall</h1>
+      <div id="balance"></div>
+      <button id="axe"></button>
+      <button id="pack"></button>
+      <button id="coat"></button>
+      <p>
+        Walk up to pines to chop, the striped stall to trade, or bears to fight.
+        Rest at the campfire to heal.
+      </p>
+      <div id="record"></div>
+      <button id="resume">Back to the snow</button>
+    </dialog>
+  </body>
+</html>
