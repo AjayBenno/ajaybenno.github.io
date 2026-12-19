@@ -1,7 +1,67 @@
+import { chopAudio } from "./chop-audio.js";
+import { contact, fallDuration, cutPines } from "./chopping.js";
+import { volley, skills } from "./strikes.js";
+import { paintStrike, fallingPine, paintHaul } from "./strike-art.js";
+import { minimap, nearestCompanion } from "./minimap.js";
+import {
+  startRescue,
+  advanceRescue,
+  recruit,
+  radius,
+  regions,
+} from "./rescue.js";
+import { arena } from "./arena.js";
+import {
+  flightForms,
+  flightRank,
+  createJump,
+  terrain,
+  areas,
+} from "./terrain.js";
+import { landscape } from "./landscape.js";
+import { golden, moveSpeed, axeCount, ride } from "./progression.js";
+import {
+  crew,
+  vehicle,
+  revenue,
+  teamSize,
+  dispatch,
+  settle,
+  harvested as totalHarvest,
+} from "./couriers.js";
+import { equipment, upgradeKeys } from "./upgrades.js";
+import {
+  tiers,
+  tierFor,
+  createGuard,
+  startRaid,
+  advanceRaid,
+} from "./defense.js";
+import { nextOrder, orderProgress, trade, perks } from "./orders.js";
+import {
+  createWorld,
+  rescueSites,
+  market,
+  camp,
+  house,
+  distance,
+  fort,
+  homeBears,
+} from "./world.js";
 import {
   canvas,
   cacheSprite,
   c,
+  wings,
+  axe,
+  transport,
+  courier,
+  snowmobile,
+  strongholdPiece,
+  gate,
+  keep,
+  archer,
+  arrow,
   box,
   pine,
   log,
@@ -14,45 +74,41 @@ import {
   bar,
 } from "./art.js";
 const $ = (id) => document.getElementById(id);
-const shop = document.querySelector("dialog");
+const shop = $("gear"),
+  atlas = $("atlas");
 const key = "pinefall.v1";
-const market = { x: 41, y: -47 },
-  camp = { x: -33, y: 46 },
-  house = { x: -45, y: -68 };
-const trees = [];
-const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+let world;
 const fresh = {
+  seed: Math.floor(Math.random() * 4294967296),
   x: 0,
   y: 0,
   hp: 5,
   logs: 0,
   coins: 0,
   axe: 0,
+  speed: 0,
   coat: 0,
+  delivery: 0,
+  archery: 0,
+  luck: 0,
   pack: 0,
   sold: 0,
   defeated: 0,
   stumps: {},
-  bears: [
-    [-61, -173],
-    [70, -203],
-    [0, -291],
-  ].map(([x, y], i) => ({ x, y, hp: 8 + i * 3, max: 8 + i * 3 })),
+  meat: 0,
+  meatSold: 0,
+  wildlife: {},
+  orders: 0,
+  rescued: [],
+  deliveredLogs: 0,
+  deliveredMeat: 0,
+  bonusXP: 0,
+  waves: 0,
+  trips: [],
+  summits: {},
+  chart: { tiles: {}, count: 0 },
 };
-for (let x = -5; x <= 5; x++)
-  for (let y = -6; y <= 3; y++) {
-    const tree = {
-      x: x * 49 + Math.round(10 * Math.sin(x * 6 + y)),
-      y: y * 50 + Math.round(9 * Math.cos(y + x * 3)),
-      id: x + "," + y,
-    };
-    if (
-      Math.abs(tree.x) < 30 ||
-      [market, camp, house, ...fresh.bears].some((p) => distance(tree, p) < 45)
-    )
-      continue;
-    trees.push(tree);
-  }
 let saved = true,
   state = fresh;
 try {
@@ -61,15 +117,33 @@ try {
     data &&
     Number.isFinite(data.x) &&
     Number.isFinite(data.y) &&
-    Array.isArray(data.bears) &&
     data.stumps
-  )
-    state = data;
+  ) {
+    state = { ...fresh, ...data };
+    state.bears?.forEach((bear, i) => {
+      if (bear.hp !== homeBears[i]?.max)
+        state.wildlife["home" + i] = {
+          hp: bear.hp,
+          expires: Date.now() + 90000,
+        };
+    });
+    delete state.bears;
+  }
 } catch {
   saved = false;
 }
 let dirty = false;
+function prune() {
+  const time = Date.now();
+  for (const [id, end] of Object.entries(state.summits))
+    if (end <= time) delete state.summits[id];
+  for (const [id, end] of Object.entries(state.stumps))
+    if (end <= time) delete state.stumps[id];
+  for (const [id, change] of Object.entries(state.wildlife))
+    if (change.expires <= time) delete state.wildlife[id];
+}
 function save() {
+  prune();
   try {
     localStorage.setItem(key, JSON.stringify(state));
     saved = true;
@@ -79,52 +153,264 @@ function save() {
     saved = false;
   }
 }
+const { areaAt, elevation, visibleAreas } = terrain(state.seed);
+const clearings = rescueSites(state.seed);
+const stream = createWorld(state.seed, clearings);
+const { drawMap, drawAtlas } = minimap($("minimap"), state, clearings, areaAt);
+const jump = createJump(state, elevation);
+let cameraLift = elevation(state.x, state.y);
+const jumpButton = $("jump");
+let jumpPointer = null;
+jumpButton.onpointerdown = (e) => {
+  if (e.button !== 0 || jumpPointer !== null) return;
+  jumpPointer = e.pointerId;
+  jumpButton.setPointerCapture(e.pointerId);
+  jump.start();
+};
+jumpButton.onlostpointercapture = (e) => {
+  if (jumpPointer === e.pointerId) jumpPointer = null;
+};
+jumpButton.oncontextmenu = (e) => e.preventDefault();
+jumpButton.onclick = (e) => {
+  if (!e.detail) jump.start();
+};
+const recruitedGuard = (post) =>
+  state.rescued.some((id) => crew[id].animal === post.animal);
+const garrison = createGuard(recruitedGuard);
+let rescue = null;
+const encounters = clearings.map((site) => startRescue(site));
+let raid = null,
+  zoom = 1;
+const ember = { x: state.x - 20, y: state.y + 12 };
+const streak = { count: 0, until: 0, rushUntil: 0 };
+const chop = chopAudio($("chop-sounds"), state, save);
+let pendingCut = null,
+  haulLabel = null,
+  rewardUntil = 0;
+const falls = new Map();
+const blades = () => axeCount(state.axe, state.orders);
+
 const maxHP = () => 5 + state.coat * 2;
-const capacity = () => 15 + state.pack * 6;
-const costs = { axe: [12, 35, 65], pack: [10, 25, 45], coat: [15, 30, 50] };
+const harvested = () => totalHarvest(state);
+const xp = () =>
+  harvested() + state.defeated * 12 + state.pack * 15 + state.bonusXP;
+const level = () => 1 + Math.floor(xp() / 30);
+const power = () =>
+  state.axe + 1 + Math.max(Math.floor((level() - 1) / 2), level() - 6);
+const updateEquipment = equipment(state, () => {
+  save();
+  hud();
+  if (shop.open) gear();
+});
+function fortStatus() {
+  const next = fort.find((piece) => piece.logs > harvested());
+  const tier = tierFor(harvested());
+  const upgrade = tiers[tier + 1];
+  return next
+    ? "Fort " +
+        fort.indexOf(next) +
+        "/" +
+        fort.length +
+        " · " +
+        (next.logs - harvested()) +
+        (next.logs - harvested() === 1 ? " log to " : " logs to ") +
+        (next.kind === "side" ? "wall" : next.kind)
+    : upgrade
+      ? tiers[tier].name +
+        " · " +
+        (upgrade.logs - harvested()) +
+        " logs to " +
+        upgrade.name
+      : "★ Aurora Citadel · Wave " + (state.waves + 1);
+}
+function flightProgress() {
+  const rank = flightRank(state.airtime);
+  const next = flightForms[rank + 1];
+  return next
+    ? Math.ceil(next.unlock - state.airtime) + "s to " + next.name
+    : "Final form";
+}
 function gear() {
+  const rank = flightRank(state.airtime);
+  $("flight-title").textContent =
+    "Flight · " + flightForms[rank].name + " · " + (rank + 1) + "/5";
+  $("flight-levels").textContent = flightForms
+    .map(
+      (form, i) =>
+        (i <= rank ? "★ " : "◇ ") +
+        form.name +
+        " · " +
+        form.seconds +
+        "s flight" +
+        (i <= rank ? "" : " · " + form.unlock + "s to unlock"),
+    )
+    .join("\n");
+  $("airtime").textContent =
+    Math.floor(state.airtime) + "s flown · " + flightProgress();
   $("balance").textContent =
-    state.coins + " coins · " + state.defeated + "/3 bears defeated";
-  for (const [name, prices] of Object.entries(costs)) {
-    const price = prices[state[name]],
-      button = $(name);
-    button.disabled = !price || price > state.coins;
-    const title = {
-      axe: "Axe +1 power",
-      pack: "Pack +6 logs",
-      coat: "Coat +2 hearts",
-    }[name];
-    button.textContent = title + " · " + (price ? price + " coins" : "Max");
-    button.onclick = () => {
-      if (state.coins < price || !price) return;
-      state.coins -= price;
-      state[name]++;
-      if (name === "coat") state.hp += 2;
-      save();
-      gear();
-      hud();
-    };
-  }
+    ride(state.speed) +
+    " · " +
+    state.coins +
+    " coins · " +
+    state.defeated +
+    (state.defeated === 1 ? " bear defeated" : " bears defeated");
+  updateEquipment();
+  $("progress").textContent =
+    "Lv. " +
+    level() +
+    " · " +
+    (xp() % 30) +
+    "/30 XP · Power " +
+    power() +
+    " · " +
+    blades() +
+    (blades() === 1 ? " axe" : " axes");
+  $("skills").textContent = skills
+    .map(
+      ([rank, name, effect]) =>
+        (state.axe >= rank ? "★ " : "Axe " + rank + " · ") +
+        name +
+        " — " +
+        effect,
+    )
+    .join("\n");
+  $("xpDetails").textContent =
+    xp() +
+    " XP · " +
+    harvested() +
+    " from logs + " +
+    state.defeated * 12 +
+    " from bears + " +
+    (state.pack * 15 + state.bonusXP) +
+    " bonus. Each level takes 30 XP.";
+  $("perks").textContent = [
+    "Orders filled · " + state.orders,
+    ...perks(state.orders),
+  ].join("\n");
+  $("fort").textContent = fortStatus();
+  const count = teamSize(state);
+  $("seed").textContent = "World seed · " + state.seed;
+  $("roster").textContent = "Rescue team · " + count + "/" + crew.length;
+  $("crew").textContent = regions
+    .map((region, batch) =>
+      [
+        region.name +
+          " · " +
+          state.rescued.filter((id) => Math.floor(id / 5) === batch).length +
+          "/5",
+        ...crew.slice(batch * 5, batch * 5 + 5).map((friend, j) => {
+          const id = batch * 5 + j;
+          const found = state.rescued.includes(id);
+          const stage = vehicle(friend, revenue(state));
+          return (
+            (found ? "★ " : "◇ ") +
+            friend.name +
+            " · " +
+            friend.animal +
+            " · " +
+            (found
+              ? ["On foot", "Snowmobile", "Rally sled"][stage] +
+                (stage < 2
+                  ? " → " + (stage ? friend.rally : friend.sled) + " sales"
+                  : "")
+              : friend.boss + " " + direction(clearings[id]))
+          );
+        }),
+      ].join("\n"),
+    )
+    .join("\n\n");
+  const guards = garrison.guards.filter(
+    (g) => g.logs <= harvested() && recruitedGuard(g),
+  );
+  $("guards").textContent = guards.length
+    ? guards.map((g) => g.animal).join(" · ") +
+      " · Arrow power " +
+      (2 + tierFor(harvested()) + state.archery)
+    : "Build towers and rescue archers";
+  $("raid").disabled = !!rescue || harvested() < 24;
+  $("raid").textContent = raid
+    ? "Retreat to camp"
+    : harvested() < 24
+      ? "Defend camp · " + (24 - harvested()) + " more logs"
+      : "Defend camp · Wave " + (state.waves + 1);
+  $("home").hidden = !!raid || !!rescue;
   $("record").textContent = saved
-    ? "Saved in this browser · " + state.sold + " logs sold"
+    ? "Saved in this browser · " +
+      state.sold +
+      " logs and " +
+      state.meatSold +
+      " meat sold"
     : "Storage unavailable · Progress won’t save";
 }
 let pointer = null,
   dx = 0,
   dy = 0;
 const keys = new Set();
-function stop() {
+function stopMoving() {
   pointer = null;
   dx = dy = 0;
-  keys.clear();
   $("stick").style.display = "none";
+}
+function stop() {
+  stopMoving();
+  jumpPointer = null;
+  keys.clear();
   if (dirty) save();
 }
+let nearbyView = false;
+function displayAtlas() {
+  drawAtlas($("terrain-map"), nearbyView);
+  $("map-view").textContent = nearbyView ? "Full map" : "Nearby";
+  $("map-stats").textContent =
+    state.rescued.length + "/" + crew.length + " rescued";
+}
+$("map-view").onclick = () => {
+  nearbyView = !nearbyView;
+  displayAtlas();
+};
+$("close-map").onclick = () => atlas.close();
+$("open-map").onclick = () => {
+  if (atlas.open) return atlas.close();
+  shop.close();
+  stop();
+  nearbyView = false;
+  displayAtlas();
+  atlas.showModal();
+};
 $("shop").onclick = () => {
+  atlas.close();
+  if (shop.open) return shop.close();
   stop();
   save();
   gear();
   shop.showModal();
+};
+function returnHome() {
+  stop();
+  vx = vy = state.x = state.y = 0;
+  jump.reset();
+  cameraLift = 0;
+  effects.length = tracks.length = pickups.length = bursts.length = 0;
+  ember.x = -20;
+  ember.y = 12;
+  streak.count = streak.until = streak.rushUntil = 0;
+  pendingCut = haulLabel = null;
+  falls.clear();
+  save();
+  shop.close();
+  say("Welcome back to camp", 1);
+}
+$("quick-home").onclick = $("home").onclick = returnHome;
+$("raid").onclick = () => {
+  returnHome();
+  garrison.arrows.length = 0;
+  if (raid) {
+    raid = null;
+    return;
+  }
+  raid = startRaid(state.waves + 1, tierFor(harvested()));
+  state.y = 44;
+  say("Protect the crystal!", 2);
 };
 $("resume").onclick = () => shop.close();
 window.addEventListener("blur", stop);
@@ -132,8 +418,34 @@ window.addEventListener("pagehide", stop);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) stop();
 });
+const shortcuts = {
+  KeyM: "open-map",
+  KeyE: "shop",
+  KeyQ: "quick-max",
+  KeyR: "quick-home",
+  ...Object.fromEntries(upgradeKeys.map((id, i) => ["Digit" + (i + 1), id])),
+  Digit7: "quick-max",
+  KeyH: "quick-home",
+};
 window.addEventListener("keydown", (e) => {
-  if (shop.open || e.metaKey || e.altKey || e.ctrlKey) return;
+  if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
+  const action = shortcuts[e.code];
+  if (atlas.open && action !== "open-map" && action !== "shop") return;
+  if (e.code === "Space" && !shop.open) {
+    e.preventDefault();
+    if (!e.repeat) {
+      keys.add("Space");
+      jump.start();
+    }
+    return;
+  }
+
+  if (action) {
+    if (!e.repeat && !e.shiftKey) $(action).click();
+    e.preventDefault();
+    return;
+  }
+  if (shop.open) return;
   if (
     [
       "ArrowLeft",
@@ -176,7 +488,10 @@ canvas.onpointermove = (e) => {
     "translate(" + dx * 30 + "px," + dy * 30 + "px)";
 };
 canvas.onlostpointercapture = (e) => {
-  if (e.pointerId === pointer?.id) stop();
+  if (e.pointerId === pointer?.id) {
+    stopMoving();
+    if (dirty) save();
+  }
 };
 let pixels;
 function resize() {
@@ -189,14 +504,29 @@ function resize() {
 }
 window.addEventListener("resize", resize);
 resize();
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+function calm() {
+  return motionPreference.matches || state.calm;
+}
+function syncMotion() {
+  document.body.classList.toggle("calm", !!calm());
+  $("calm").setAttribute("aria-pressed", String(!!calm()));
+  $("calm").textContent = calm() ? "Motion · Reduced" : "Motion · Standard";
+  $("calm").disabled = motionPreference.matches;
+}
+$("calm").onclick = () => {
+  state.calm = !state.calm;
+  syncMotion();
+  save();
+};
+motionPreference.onchange = syncMotion;
+syncMotion();
+
 const down = (a, b) => Number(keys.has(a) || keys.has(b));
 let vx = 0,
   vy = 0;
 let now = 0,
   last = 0,
-  hit = 0,
   heal = 0,
   hurt = 0,
   walk = 0,
@@ -206,10 +536,41 @@ let now = 0,
   walking = false;
 const bursts = [];
 const pickups = [];
-const runSpeed = 184;
-const swingTime = 0.22;
+const tracks = [];
+
+const turn = Math.PI * 2;
+const effects = [];
+let nextStrike = 0,
+  combo = 0;
+function attack(foes, trees = []) {
+  if (jump.form || now < nextStrike) return [];
+  const critical = state.axe >= 4 && combo === 3;
+  const hits = volley(state, foes, trees, alive, elevation, critical);
+  if (!hits.length) return hits;
+  combo = state.axe >= 4 ? (combo + 1) % 4 : 0;
+  nextStrike =
+    now +
+    Math.max(
+      0.15,
+      0.235 - Math.min(10, level() - 1) * 0.005 - blades() * 0.006,
+    );
+  for (const { from, target, type, multiplier, tree, frost } of hits) {
+    effects.push({
+      x: target.x,
+      y: target.y,
+      fromX: from.x,
+      fromY: from.y,
+      type,
+      multiplier,
+      tree,
+      frost,
+      start: now,
+    });
+  }
+  return hits;
+}
 function burst(x, y, color) {
-  if (!reduced.matches) bursts.push({ x, y, color, start: now });
+  if (!calm()) bursts.push({ x, y, color, start: now });
 }
 function say(text, duration = 1.3) {
   notice = text;
@@ -218,32 +579,248 @@ function say(text, duration = 1.3) {
 function alive(tree) {
   return !(state.stumps[tree.id] > Date.now());
 }
+const origin = { x: 0, y: 0 };
+function loadWorld() {
+  zoom = raid
+    ? Math.min(1, canvas.width / pixels / 380, canvas.height / pixels / 520)
+    : Math.min(1, canvas.width / pixels / 304, canvas.height / pixels / 420);
+  world = stream(
+    raid ? origin : state,
+    canvas.width / pixels / zoom,
+    canvas.height / pixels / zoom,
+  );
+}
+let pickupTime = 0;
+function sell(time) {
+  const priorSales = revenue(state);
+  const receipts = settle(state, time);
+  if (!raid && distance(state, market) < 30 && (state.logs || state.meat)) {
+    receipts.push(trade(state));
+    pickups.length = 0;
+  }
+  if (receipts.length) {
+    const total = receipts.reduce((sum, r) => sum + r.value, 0);
+    const unlock = receipts.find((r) => r.unlocked)?.unlocked;
+    const driver = state.rescued
+      .map((id) => crew[id])
+      .find((c) => vehicle(c, priorSales) < vehicle(c, revenue(state)));
+    const reward = driver
+      ? driver.name +
+        (revenue(state) >= driver.rally ? " · Rally sled!" : " · Snowmobile!")
+      : unlock;
+    burst(market.x, market.y - 18, "#ffbc25");
+    if (reward) {
+      rewardUntil = now + 2.4;
+      burst(state.x, state.y - 25, "#74fff2");
+      burst(state.x - 15, state.y - 17, "#ffd352");
+      say("★ " + reward + " · +" + total + " coins", 2.4);
+    } else if (now >= rewardUntil)
+      say((receipts[0].name ?? "Sold") + " · +" + total + " coins", 1.2);
+    save();
+  }
+  if (raid || (!state.logs && !state.meat)) {
+    pickupTime = 0;
+    return;
+  }
+  if (!pickupTime) pickupTime = now + 0.85;
+  if (now >= pickupTime && dispatch(state, time)) {
+    pickupTime = 0;
+    pickups.length = 0;
+    save();
+  }
+}
+function finishCut(hits) {
+  const { logs, rare, rush } = cutPines(state, hits, streak, now, Date.now());
+  const critical = hits[0].multiplier > 1;
+  chop(hits.length, streak.count, rare || rush || critical);
+  if (!calm()) {
+    for (const { target: tree, side } of hits) {
+      falls.set(tree.id, { start: now, side });
+      if (pickups.length < 3)
+        pickups.push({
+          x: tree.x,
+          y: tree.y - 12 - elevation(tree.x, tree.y),
+          start: now + 0.08,
+          slot: state.logs,
+        });
+    }
+  }
+  const tree = hits[0].target;
+  haulLabel = {
+    x: tree.x,
+    y: tree.y - elevation(tree.x, tree.y),
+    logs,
+    start: now,
+    hot: rare || critical || now < streak.rushUntil,
+  };
+  if (rare) say("Golden pine · +" + logs + " logs", 1.1);
+  else if (now >= until) say("+" + logs + " logs", 0.55);
+  dirty = true;
+}
 function tick(dt) {
+  const before = level();
+  const priorTier = tierFor(harvested());
+  const previousLogs = harvested();
+  const next = fort.find((piece) => piece.logs > harvested());
+  if (pendingCut && now >= pendingCut.at) {
+    finishCut(pendingCut.hits);
+    pendingCut = null;
+  }
   const x = dx + down("ArrowRight", "KeyD") - down("ArrowLeft", "KeyA");
   const y = dy + down("ArrowDown", "KeyS") - down("ArrowUp", "KeyW");
-  const speed = runSpeed / Math.max(1, Math.hypot(x, y));
+  const speed =
+    (moveSpeed(state.speed, now < streak.rushUntil) * (jump.form?.speed ?? 1)) /
+    Math.max(1, Math.hypot(x, y));
   const blend = 1 - Math.exp(-dt * (x || y ? 36 : 55));
   vx += (x * speed - vx) * blend;
   vy += (y * speed - vy) * blend;
   const pace = Math.hypot(vx, vy);
   if (walking && pace <= 2 && dirty) save();
   walking = pace > 2;
+  const oldX = state.x,
+    oldY = state.y;
+  const previousForm = jump.form;
+  const landed = jump.move(
+    walking ? vx * dt : 0,
+    walking ? vy * dt : 0,
+    dt,
+    keys.has("Space") || jumpPointer !== null,
+  );
+  if (jump.form) dirty = true;
+  if (landed) {
+    burst(state.x, state.y, "#fff");
+    if (previousForm) {
+      const current = flightForms[flightRank(state.airtime)];
+      if (current !== previousForm) {
+        burst(state.x, state.y - 18, "#ffd246");
+        say("★ Evolved · " + current.name + "!", 3);
+      }
+      save();
+    }
+  }
+  const floor = elevation(state.x, state.y);
+  if (state.speed && !calm() && walking && jump.height === floor) {
+    const lastTrack = tracks.at(-1);
+    if (
+      (oldX !== state.x || oldY !== state.y) &&
+      (!lastTrack || distance(state, lastTrack) > 5)
+    ) {
+      tracks.push({
+        x: state.x,
+        y: state.y,
+        ground: floor,
+        start: now,
+        angle: Math.atan2(vy, vx),
+      });
+    }
+  }
+  const lift = jump.form ? Math.max(floor, jump.height - 40) : floor;
+  cameraLift += (lift - cameraLift) * (calm() ? 1 : 1 - Math.exp(-dt * 9));
   if (walking) {
-    state.x = clamp(state.x + vx * dt, -239, 239);
-    state.y = clamp(state.y + vy * dt, -320, 155);
     if (Math.abs(vx) > 8) face = Math.sign(vx);
     walk += dt * pace * 0.12;
     dirty = true;
   }
-  if (distance(state, market) < 30 && state.logs) {
-    const value = state.logs * 3;
-    burst(market.x, market.y - 18, "#ffbc25");
-    state.sold += state.logs;
-    state.logs = 0;
-    pickups.length = 0;
-    state.coins += value;
-    say("Sold! +" + value + " coins");
-    save();
+  if (teamSize(state)) {
+    const follow = 1 - Math.exp(-dt * 7);
+    ember.x += (state.x - face * 21 - ember.x) * follow;
+    ember.y += (state.y + 17 - ember.y) * follow;
+  }
+  loadWorld();
+  const time = Date.now();
+  if (!raid && !rescue && !jump.form) {
+    rescue =
+      encounters.find(
+        (f) =>
+          !state.rescued.includes(f.index) && distance(state, f.site) < radius,
+      ) ?? null;
+    if (rescue) garrison.arrows.length = 0;
+  }
+  if (rescue && distance(state, rescue.site) > radius + 35) {
+    encounters[rescue.index] = startRescue(rescue.site);
+    rescue = null;
+    say("Escaped · Return to retry", 1.5);
+  }
+  if (rescue) {
+    const hp = rescue.hp,
+      lives = rescue.lives;
+    const outcome = advanceRescue(
+      rescue,
+      state,
+      dt,
+      jump.height,
+      () => attack([rescue])[0]?.multiplier,
+      power(),
+    );
+    if (rescue.hp < hp) burst(rescue.x, rescue.y - 14, "#ffbe32");
+    if (rescue.lives < lives) {
+      hurt = now + 0.76;
+      burst(state.x, state.y, "#ff5264");
+    }
+    if (outcome === "won") {
+      const prize = recruit(state, rescue);
+      rewardUntil = now + 3;
+      say("★ " + rescue.friend.name + " joined! +" + prize + " coins", 3);
+      for (let i = -2; i <= 2; i++)
+        burst(state.x + i * 12, state.y - 14, rescue.friend.paint);
+      rescue = null;
+      save();
+    } else if (outcome === "lost") {
+      encounters[rescue.index] = startRescue(rescue.site);
+      rescue = null;
+      returnHome();
+      say("Try again · Jump the red attacks", 3);
+    }
+    return;
+  }
+  sell(time);
+  const site = areaAt(state.x, state.y);
+  if (
+    !jump.form &&
+    site?.peak &&
+    distance(state, site) < 19 &&
+    jump.height >= floor
+  ) {
+    const id = site.i + "," + site.j;
+    if (!(state.summits[id] > time)) {
+      state.summits[id] = time + 90000;
+      state.coins += 75;
+      burst(site.x, site.y - 10, "#ffd65c");
+      say("Summit crystal · +75 coins", 2);
+      save();
+    }
+  }
+  if (raid) {
+    state.x = Math.max(-142, Math.min(142, state.x));
+    state.y = Math.max(-142, Math.min(142, state.y));
+    const result = advanceRaid(raid, dt);
+    function damage(foe, amount) {
+      foe.hp = Math.max(0, foe.hp - amount);
+      burst(foe.x, foe.y - 13, foe.hp ? "#ff8962" : "#ffde65");
+    }
+    for (const hit of attack(raid.foes))
+      damage(hit.target, power() * hit.multiplier);
+    garrison.update(dt, harvested(), raid.foes, damage, state.archery);
+    if (result) {
+      const won = result === "won";
+      const prize = 30 + raid.wave * 10;
+      if (won) {
+        state.waves++;
+        state.bonusXP += 30;
+        state.coins += prize;
+      }
+      raid = null;
+      garrison.arrows.length = 0;
+      returnHome();
+      if (won) burst(0, -25, "#ffcf55");
+      say(
+        won
+          ? "★ Victory! +30 XP · +" + prize + " coins"
+          : "Crystal fell · Retry in Gear",
+        3,
+      );
+    }
+    return;
   }
   if (distance(state, camp) < 26 && now > heal && state.hp < maxHP()) {
     state.hp++;
@@ -251,77 +828,109 @@ function tick(dt) {
     say("Warming up · +1 heart", 0.6);
     save();
   }
-  let nearest = null,
-    range = 32;
-  for (const foe of state.bears) {
+  function damageBear(foe, amount) {
+    burst(foe.x, foe.y - 13, "#ff774a");
+    foe.hp = Math.max(0, foe.hp - amount);
+    state.wildlife[foe.id] = { hp: foe.hp, expires: time + 90000 };
+    if (!foe.hp) {
+      state.defeated++;
+      state.meat += 3;
+      if (state.orders >= 2) state.hp = Math.min(maxHP(), state.hp + 1);
+      say("+3 meat", 1.2);
+    }
+    dirty = true;
+  }
+  for (const foe of world.bears) {
+    const change = state.wildlife[foe.id];
+    foe.hp = change?.expires > time ? change.hp : foe.max;
     if (!foe.hp) continue;
-    let d = distance(state, foe);
-    if (d < 67 && d > 16 && state.y < -98) {
+    if (jump.form || elevation(foe.x, foe.y) !== floor) continue;
+    const d = distance(state, foe);
+    if (
+      d < 72 &&
+      d > 16 &&
+      Math.max(Math.abs(state.x), Math.abs(state.y)) > 96
+    ) {
       const step = Math.min(dt * 55, d - 16) / d;
-      foe.x += (state.x - foe.x) * step;
-      foe.y += (state.y - foe.y) * step;
-      dirty = true;
+      const fx = foe.x + (state.x - foe.x) * step,
+        fy = foe.y + (state.y - foe.y) * step;
+      if (elevation(fx, fy) === floor) {
+        foe.x = fx;
+        foe.y = fy;
+      }
     }
-    if (d < range) {
-      nearest = foe;
-      range = d;
-    }
-    if (d < 20 && now > hurt) {
+  }
+  const hits = attack(world.bears, world.trees);
+  const trees = hits
+    .filter((hit) => hit.tree)
+    .map(({ target, multiplier, from }) => ({
+      target,
+      multiplier,
+      side: Math.sign(target.x - from.x) || face,
+    }));
+  if (trees.length) pendingCut = { hits: trees, at: now + contact };
+  for (const hit of hits)
+    if (!hit.tree) damageBear(hit.target, power() * hit.multiplier);
+  for (const foe of world.bears) {
+    if (!foe.hp || elevation(foe.x, foe.y) !== floor) continue;
+    const d = distance(state, foe);
+    if (d < 20 && now > hurt && jump.height - floor < 16) {
       hurt = now + 0.76;
-      state.hp--;
-      if (!state.hp) {
-        state.x = 0;
-        state.y = 0;
+      if (--state.hp <= 0) {
         state.hp = maxHP();
-        say("Back at camp · Gear and logs kept", 2);
-        save();
+        returnHome();
+        loadWorld();
+        say("Back at camp · Supplies kept", 2);
         return;
       }
-      save();
+      dirty = true;
     }
   }
-  if (!nearest && state.logs < capacity()) {
-    for (const tree of trees) {
-      const d = distance(tree, state);
-      if (d < range && alive(tree)) {
-        nearest = tree;
-        range = d;
-      }
-    }
+  garrison.update(
+    dt,
+    harvested(),
+    world.bears.filter((foe) => foe.hp && distance(foe, state) < 85),
+    damageBear,
+    state.archery,
+  );
+  checkProgress(before, priorTier, previousLogs, next);
+}
+function checkProgress(before, priorTier, previousLogs, next) {
+  if (now < rewardUntil) return;
+  if (
+    tierFor(harvested()) > priorTier ||
+    (previousLogs < 24 && harvested() >= 24)
+  ) {
+    burst(state.x, state.y - 20, "#ffcf55");
+    say(
+      previousLogs < 24
+        ? "Towers ready · Defend in Gear"
+        : "★ " + tiers[tierFor(harvested())].name + " built!",
+      2.5,
+    );
+    rewardUntil = now + 2.5;
+    return;
   }
-  if (!nearest || now < hit) return;
-  hit = now + swingTime;
-  if (!walking) face = nearest.x >= state.x ? 1 : -1;
-  if (nearest.max) {
-    burst(nearest.x, nearest.y - 13, "#ff774a");
-    nearest.hp = Math.max(0, nearest.hp - state.axe - 1);
-    if (!nearest.hp) {
-      state.defeated++;
-      state.coins += 25;
-      say(
-        state.defeated === 3
-          ? "★ Pinefall saved! +25 coins"
-          : "Bear down! +25 coins",
-        2.5,
-      );
-    }
-    save();
-  } else {
-    burst(nearest.x, nearest.y - 9, "#bd733b");
-    const count = Math.min(capacity() - state.logs, 3);
-    if (!reduced.matches) {
-      for (let i = 0; i < count; i++)
-        pickups.push({
-          x: nearest.x,
-          y: nearest.y - 14,
-          start: now + i * 0.035,
-          slot: state.logs + i,
-        });
-    }
-    state.logs += count;
-    state.stumps[nearest.id] = Date.now() + 30000;
-    say("+" + count + " logs", 0.35);
-    save();
+  if (next && harvested() >= next.logs) {
+    burst(next.x, next.y - 18, "#ffcf55");
+    say(
+      "Built " +
+        (next.kind === "side" ? "wall" : next.kind) +
+        " · Fort " +
+        fort.filter((piece) => piece.logs <= harvested()).length +
+        "/" +
+        fort.length,
+    );
+  }
+  if (level() > before) {
+    burst(state.x, state.y - 28, "#fff150");
+    say(
+      "Level " +
+        level() +
+        "! · " +
+        (level() % 2 || level() > 10 ? "Axe power up" : "Quicker strikes"),
+      1.5,
+    );
   }
 }
 function direction(point) {
@@ -334,54 +943,192 @@ function direction(point) {
       8
   ];
 }
-function closest(points) {
-  return points.reduce((a, b) =>
-    distance(state, a) < distance(state, b) ? a : b,
-  );
-}
-function quest() {
-  if (now < until) return notice;
-  if (state.hp < 3 && state.defeated < 3)
-    return direction(camp) + " Heal at the campfire";
-  if (
-    state.logs === capacity() ||
-    (state.logs && state.coins + state.logs * 3 >= 12 && !state.axe)
-  )
-    return direction(market) + " Sell logs at the striped stall";
-  if (!state.axe && state.coins >= 12) return "Open Gear · Upgrade your axe";
-  if (state.defeated === 3)
-    return "★ Pinefall saved · " + state.sold + " logs sold";
-  if (state.axe) {
-    const foe = closest(state.bears.filter((b) => b.hp));
-    return direction(foe) + " Hunt the bears · " + state.defeated + "/3";
+function updateOrder() {
+  const order = nextOrder(state.orders);
+  const cargo = { logs: state.logs, meat: state.meat };
+  let incoming = 0;
+  for (const trip of state.trips) {
+    cargo.logs += trip.logs;
+    cargo.meat += trip.meat;
+    incoming += 3 * trip.logs + 12 * trip.meat;
   }
-  const standing = trees.filter(alive);
-  return standing.length
-    ? direction(closest(standing)) + " Run past pines to chop"
-    : "Wait for pines to regrow";
+  const count = teamSize(state);
+  set(
+    "shipping",
+    incoming
+      ? "On the way · " + incoming + " coins"
+      : count
+        ? count + " courier" + (count === 1 ? "" : "s") + " · Auto-sell"
+        : "",
+  );
+  const { logs, meat, ready } = orderProgress(state, order, cargo);
+  const items = [];
+  if (order.logs) items.push(logs + "/" + order.logs + " logs");
+  if (order.meat) items.push(meat + "/" + order.meat + " meat");
+  set(
+    "order",
+    ready
+      ? (count ? "Delivering · " : "Sell at stall · ") + order.reward
+      : items.join(" · ") + " → " + order.reward,
+  );
+  $("objective").classList.toggle("ready", ready);
+  $("meter").firstElementChild.style.transform =
+    "scaleX(" + (logs + meat * 10) / (order.logs + order.meat * 10) + ")";
+  $("xp").style.transform = "scaleX(" + (xp() % 30) / 30 + ")";
+  if (now < until) return notice;
+  if (ready)
+    return count
+      ? "Your animals handle the sale"
+      : direction(market) + " Sell at the stall";
+  if (state.hp < 3) return direction(camp) + " Heal at camp · Gear to return";
+  if (!state.axe && state.coins >= 12) return "Press 1 or tap Axe to upgrade";
+  if (meat < order.meat) {
+    const target = world.bears
+      .filter((b) => b.hp)
+      .sort((a, b) => distance(state, a) - distance(state, b))[0];
+    return target
+      ? direction(target) + " Hunt a bear"
+      : "Explore to find bears";
+  }
+  if (distance(state, origin) < 130 && harvested() >= 24)
+    return "← Jade Hollow · Frostspire →";
+  return "Run past pines · Chain 5 for 2× wood";
 }
 function set(id, value) {
   if ($(id).textContent !== value) $(id).textContent = value;
 }
+function trackCompanion() {
+  const target = raid || rescue ? null : nearestCompanion(state, clearings);
+  $("tracker").hidden = !target;
+  if (!target) return;
+  const friend = crew[target.site.index];
+  const landing = jump.form && target.range < radius;
+  set("target-name", friend.name + " · " + friend.animal);
+  set("target-range", landing ? "Land here" : Math.ceil(target.range) + " m");
+  set("target-keys", target.keys);
+  $("needle").style.transform = "rotate(" + target.angle + "rad)";
+  return target;
+}
 function hud() {
+  const target = trackCompanion();
+  set(
+    "jump-label",
+    jump.form
+      ? jump.remaining
+        ? jump.remaining.toFixed(1) + "s"
+        : "Land"
+      : "Jump",
+  );
+  $("flight").hidden = !jump.form;
+  if (jump.form) {
+    set(
+      "flight-name",
+      jump.form.name +
+        " · " +
+        (jump.remaining ? jump.remaining.toFixed(1) + "s" : "Landing"),
+    );
+    $("fuel").style.transform =
+      "scaleX(" + jump.remaining / jump.form.seconds + ")";
+  }
+  updateEquipment();
+  $("quick-home").disabled = !!(raid || rescue);
   set(
     "hp",
     maxHP() > 5
       ? "♥ " + state.hp + "/" + maxHP()
       : "♥".repeat(state.hp) + "♡".repeat(maxHP() - state.hp),
   );
-  set("logs", state.logs + "/" + capacity());
+  set("level", "Lv. " + level());
+  $("charge").hidden = state.axe < 4;
+  if (state.axe >= 4)
+    set(
+      "charge",
+      combo === 3
+        ? "★ CRIT READY"
+        : "◆".repeat(combo) + "◇".repeat(3 - combo) + "  Crit",
+    );
+  set("logs", String(state.logs));
+  set("meat", String(state.meat));
   set("coins", String(state.coins));
-  set("mission", quest());
+  if (rescue) {
+    set("hp", "♥".repeat(rescue.lives) + "♡".repeat(4 - rescue.lives));
+    set("shipping", innerHeight <= 480 ? "" : rescue.region.name);
+    set("order", rescue.friend.boss + " · " + rescue.hp + "/" + rescue.max);
+    $("objective").classList.remove("ready");
+    $("meter").firstElementChild.style.transform =
+      "scaleX(" + rescue.hp / rescue.max + ")";
+    set(
+      "mission",
+      "Save " + rescue.friend.name + " the " + rescue.friend.animal,
+    );
+    set(
+      "hint",
+      rescue.phase === "aim"
+        ? rescue.attack + "! Jump or dodge"
+        : "Move close to hit with axes",
+    );
+    return;
+  }
+  if (raid) {
+    set("shipping", "");
+    set(
+      "order",
+      "Wave " + raid.wave + " · Crystal " + raid.hp + "/" + raid.max,
+    );
+    $("objective").classList.remove("ready");
+    $("meter").firstElementChild.style.transform =
+      "scaleX(" + raid.hp / raid.max + ")";
+    set("mission", now < until ? notice : "Intercept the bears!");
+    set(
+      "hint",
+      raid.remaining +
+        raid.foes.length +
+        " left · " +
+        tiers[tierFor(harvested())].name,
+    );
+    return;
+  }
+  const region = areaAt(state.x, state.y);
+  const height = elevation(state.x, state.y);
+  const orderHint = updateOrder();
+  if (jump.form) {
+    set("hint", flightProgress());
+    set("mission", jump.remaining ? "Release to land" : "Landing…");
+    return;
+  }
+  if (target && target.range < 220 && now >= until) {
+    set("hint", teamSize(state) + "/" + crew.length + " rescued");
+    set(
+      "mission",
+      direction(target.site) +
+        " " +
+        crew[target.site.index].name +
+        " needs help!",
+    );
+    return;
+  }
+  set(
+    "mission",
+    region?.peak && height < 48 && now >= until
+      ? "Hold Space or Jump to fly"
+      : orderHint,
+  );
   set(
     "hint",
     !saved
       ? "Storage blocked · Game won’t save"
-      : !walking && !state.logs && !state.sold
-        ? "Drag to move · WASD or arrows"
-        : state.logs
-          ? direction(market) + " Market · 3 coins per log"
-          : "Axe Lv. " + (state.axe + 1),
+      : now < streak.rushUntil
+        ? (state.speed ? "★ Turbo · 2× wood · " : "★ Double wood · ") +
+          Math.ceil(streak.rushUntil - now) +
+          "s"
+        : now < streak.until && streak.count
+          ? "Tree streak " + streak.count + "/5"
+          : region
+            ? region.name +
+              (region.peak ? " · Height " + height : " · Dense forest")
+            : !walking && !harvested()
+              ? "Drag to move · WASD or arrows"
+              : fortStatus(),
   );
 }
 const ground = document.createElement("canvas");
@@ -402,8 +1149,8 @@ for (let i = 0; i < 850; i++) {
   g.fillStyle = i % 2 ? "#d4ebfe" : "#ecfaff";
   g.fillRect(x, y, random(28) + 5, random(6) + 3);
 }
-for (let i = -330; i < 170; i++) {
-  const x = Math.round(Math.sin(i / 35) * 10);
+for (let i = -360; i < 195; i++) {
+  const x = Math.round(Math.sin((i * turn * 3) / ground.height) * 10);
   g.fillStyle = "#c2dcf3";
   g.fillRect(x - 14 - random(4), i, 32 + random(4), 1);
   g.fillStyle = "#d0e7f7";
@@ -421,70 +1168,263 @@ for (let i = 0; i < 2000; i++) {
     g.fillRect(x - 2, y - 1, 1, 1);
   }
 }
+const pond = document.createElement("canvas");
+pond.width = 116;
+pond.height = 72;
+const ice = pond.getContext("2d");
+for (let y = -34; y <= 34; y += 2) {
+  const r = Math.round(Math.sqrt(1 - (y / 35) ** 2) * 50 + Math.sin(y / 4) * 3);
+  ice.fillStyle = "#abd3f2";
+  ice.fillRect(55 - r, 35 + y, 2 * r + 6, 3);
+  ice.fillStyle = y < -26 ? "#87c4ef" : "#98dbf7";
+  ice.fillRect(58 - r, 34 + y, 2 * r, 2);
+  if (y % 6 === 0) {
+    ice.fillStyle = "#dcfbff";
+    ice.fillRect(58 - r + random(r), 34 + y, random(r) + 3, 1);
+  }
+}
 const treeSprite = cacheSprite(() => pine(false));
+const goldTree = cacheSprite(() => pine(false, true));
+const groveSprites = areas.map((area) =>
+  cacheSprite(() => pine(false, false, area)),
+);
 const stumpSprite = cacheSprite(() => pine(true));
 const marketSprite = cacheSprite(stall);
 const trader = cacheSprite(() => person("#2095a6"));
 const customer = cacheSprite(() => person("#e8a13c"));
 const snap = (value) => Math.round(value * pixels) / pixels;
 function draw() {
-  const w = canvas.width / pixels,
-    h = canvas.height / pixels;
-  const t = reduced.matches ? 0 : now;
-  const cx = snap(state.x),
-    cy = snap(state.y);
+  const w = canvas.width / pixels / zoom,
+    h = canvas.height / pixels / zoom;
+  const t = calm() ? 0 : now;
+  const cx = raid ? 0 : snap(state.x),
+    cy = raid ? 0 : snap(state.y - cameraLift);
   c.save();
+  c.scale(zoom, zoom);
   c.translate(Math.floor(w / 2) - cx, Math.floor(h * 0.5) - cy);
-  box(cx - w, cy - h, w * 2, h * 2, "#83b7d8");
-  c.drawImage(ground, -280, -360);
-  const layers = [];
-  function place(x, y, paint) {
-    if (
-      Math.abs(x - cx) < w / 2 + 50 &&
-      y > cy - h / 2 - 20 &&
-      y < cy + h / 2 + 90
+  for (
+    let x = Math.floor((cx - w / 2 + 280) / 562) * 562 - 280;
+    x <= cx + w / 2;
+    x += 562
+  )
+    for (
+      let y = Math.floor((cy - h / 2 + 360) / 555) * 555 - 360;
+      y <= cy + h / 2;
+      y += 555
     )
-      layers.push({ x, y, paint });
+      c.drawImage(ground, x, y);
+  for (const { lake } of world.chunks)
+    if (lake) c.drawImage(pond, lake.x - 58, lake.y - 36);
+  for (const site of visibleAreas(cx, cy, w, h))
+    landscape(site, t, state.summits[site.i + "," + site.j] > Date.now());
+  const floor = elevation(state.x, state.y);
+  const airborne = jump.height > floor;
+  while (tracks.length && now - tracks[0].start > 0.32) tracks.shift();
+  for (const point of tracks) {
+    c.save();
+    c.translate(point.x, point.y - point.ground);
+    c.rotate(point.angle);
+    c.globalAlpha = (1 - (now - point.start) / 0.32) * 0.85;
+    for (const side of [-1, 1]) {
+      box(
+        -6,
+        side * 5,
+        9,
+        3,
+        now < streak.rushUntil
+          ? "#ff922a"
+          : state.speed >= 6
+            ? "#8d5cff"
+            : "#22b7e2",
+      );
+      box(-6, side * 5, 8, 1, "#ffffff");
+    }
+    c.restore();
   }
-  for (let x = -300; x <= 300; x += 23)
-    for (const y of [-338, 183]) place(x, y + Math.sin(x) * 6, treeSprite);
-  for (let y = -320; y < 190; y += 22)
-    for (const x of [-265, 265]) place(x + Math.sin(y) * 6, y, treeSprite);
-  for (const tree of trees) {
-    place(tree.x, tree.y, () => {
-      if (alive(tree)) treeSprite();
-      else stumpSprite();
+  const layers = [];
+  function place(x, y, paint, depth = y, lift = elevation(x, y)) {
+    if (
+      Math.abs(x - cx) < w / 2 + 65 &&
+      y > cy - h / 2 - 20 &&
+      y < cy + h / 2 + 160
+    )
+      layers.push({ x, y, paint, depth, lift });
+  }
+  if (!raid)
+    for (const fight of encounters) {
+      if (
+        !state.rescued.includes(fight.index) &&
+        Math.abs(fight.site.x - cx) < w / 2 + 150 &&
+        Math.abs(fight.site.y - cy) < h / 2 + 160
+      )
+        arena(fight, t, place);
+    }
+  const tier = tierFor(harvested());
+  if (tier >= 3)
+    place(0, -110, () => {
+      if (!raid && Math.abs(state.x) < 65 && state.y < -110 && state.y > -274)
+        c.globalAlpha = 0.35;
+      keep(t, tier >= 4);
     });
+  if (tier >= 2)
+    place(0, 96, () => {
+      if (!raid && Math.abs(state.x) < 42 && state.y > 40 && state.y < 96)
+        c.globalAlpha = 0.35;
+      gate();
+    });
+  for (const piece of fort) {
+    if (
+      harvested() < piece.logs ||
+      (tier >= 2 && piece.kind === "flag" && piece.y > 0)
+    )
+      continue;
+    place(piece.x, piece.y, () => strongholdPiece(piece.kind, t, tier));
+  }
+  for (const post of garrison.guards) {
+    if (post.logs > harvested() || !recruitedGuard(post)) continue;
+    place(
+      post.x,
+      post.y,
+      () => {
+        c.translate(0, tier ? -48 : -32);
+        archer(post.animal, post.face, t, post.cooldown > 0.52);
+      },
+      post.y + 1,
+    );
+  }
+  if (raid)
+    place(0, 0, () => {
+      box(-13, -4, 27, 7, "#232441");
+      box(-10, -3, 21, 4, "#899cd5");
+      box(-6, -3, 13, 2, "#99ffff");
+      const y = -15 + Math.sin(t * 4) * 2;
+      for (let i = -10; i <= 10; i++) {
+        const r = Math.round((10 - Math.abs(i)) * 0.7);
+        box(-r - 1, y + i, r * 2 + 3, 1, "#303064");
+        box(-r, y + i, r + 1, 1, "#80ffff");
+        box(0, y + i, r + 1, 1, "#5483fa");
+      }
+    });
+  for (const [id, fall] of falls)
+    if (now - fall.start >= fallDuration) falls.delete(id);
+  for (const tree of world.trees) {
+    if (raid && Math.hypot(tree.x, tree.y) < 195) continue;
+    const fall = falls.get(tree.id);
+    const sprite = golden(tree, state.luck)
+      ? goldTree
+      : (groveSprites[tree.region] ?? treeSprite);
+    place(
+      tree.x,
+      tree.y,
+      fall && !calm()
+        ? () => {
+            stumpSprite();
+            fallingPine(sprite, now - fall.start, fall.side);
+          }
+        : alive(tree)
+          ? sprite
+          : stumpSprite,
+    );
   }
   place(house.x, house.y, () => cabin(t));
   place(market.x, market.y, marketSprite);
   place(market.x + 12, market.y + 24, trader);
   place(market.x + 23, market.y + 41, customer);
   place(camp.x, camp.y, () => fire(t));
-  for (const foe of state.bears)
+  for (const foe of raid?.foes ?? world.bears)
     if (foe.hp)
-      place(foe.x, foe.y, () => {
-        const active = distance(state, foe) < 67;
-        bear(active ? Math.round(Math.sin(t * 12)) : 0, active);
-        bar(0, -39, foe.hp / foe.max);
-      });
+      place(
+        foe.x,
+        foe.y,
+        () => {
+          const active = raid || distance(state, foe) < 67;
+          bear(active ? Math.round(Math.sin(t * 12)) : 0, active);
+          bar(0, -39, foe.hp / foe.max);
+        },
+        raid ? Math.max(foe.y, -85) : foe.y,
+      );
   while (pickups.length && now - pickups[0].start >= 0.19) pickups.shift();
-  place(state.x, state.y, () => {
-    if (now < hurt - 0.8) c.globalAlpha = 0.6;
-    c.scale(face, 1);
-    person(
-      "#7843d3",
-      walking && !reduced.matches ? Math.sin(walk) : 0,
-      true,
-      state.logs - pickups.length,
-      reduced.matches
-        ? 0
-        : 1.5 * Math.sin((Math.max(0, hit - now) * Math.PI) / swingTime),
-    );
-  });
-  for (const layer of layers.sort((a, b) => a.y - b.y)) {
+  if (airborne) {
+    c.fillStyle = "#38528666";
+    c.beginPath();
+    c.ellipse(state.x, state.y - floor, 8, 3, 0, 0, turn);
+    c.fill();
+  }
+  place(
+    state.x,
+    state.y,
+    () => {
+      if (now < hurt - 0.53) c.globalAlpha = 0.6;
+      c.scale(face, 1);
+      if (jump.form) wings(flightForms.indexOf(jump.form), t);
+      if (
+        !jump.form &&
+        (calm() ||
+          !effects.some((hit) => hit.type === "axe" && now - hit.start < 0.14))
+      ) {
+        c.save();
+        c.translate(-11, -21);
+        c.rotate(-2.04);
+        c.scale(0.64, 0.64);
+        axe(state.axe, now < streak.rushUntil);
+        c.restore();
+      }
+      person(
+        "#7843d3",
+        walking && !airborne && !calm() && state.speed < 3 ? Math.sin(walk) : 0,
+        true,
+        rescue || raid || jump.form
+          ? 0
+          : Math.min(3, state.logs - pickups.length),
+        state.coat,
+        airborne,
+      );
+      if (state.speed && !jump.form)
+        transport(state.speed, t, walking, now < streak.rushUntil);
+    },
+    jump.form ? Infinity : raid ? Math.max(-84, state.y) : state.y,
+    raid && jump.form
+      ? Math.min(jump.height, Math.max(10, state.y + 145))
+      : jump.height,
+  );
+  const clock = Date.now();
+  const count = rescue ? 0 : teamSize(state);
+  for (let j = 0; j < count; j++) {
+    const i = state.rescued[j];
+    const trip = state.trips.find((trip) => trip.index === i);
+    if (!trip && j < count - 4) continue;
+    const slot = j % 4;
+    const stage = vehicle(crew[i], revenue(state));
+    const trailing = (slot % 2 ? -1 : 1) * face;
+    let x = ember.x + face * 21 - trailing * (21 + Math.floor(slot / 2) * 16);
+    let y = ember.y + (slot === 3 ? -22 : slot === 2 ? 16 : 0);
+    if (stage) {
+      x = ember.x + face * 21 + (slot % 2 ? 1 : -1) * (slot < 2 ? 38 : 58);
+      y = ember.y + (slot < 2 ? 34 : -43);
+    }
+    let facing = face;
+    const carrying = trip && clock < trip.arrival;
+    if (trip) {
+      const start = carrying ? trip.start : trip.arrival;
+      const end = carrying ? trip.arrival : trip.end;
+      const u = Math.max(0, Math.min(1, (clock - start) / (end - start)));
+      const from = carrying ? trip : market,
+        to = carrying ? market : { x, y };
+      x = from.x + (to.x - from.x) * u;
+      y = from.y + (to.y - from.y) * u;
+      facing = Math.sign(to.x - from.x) || face;
+    }
+    place(x, y, () => {
+      c.scale(facing, 1);
+      c.globalAlpha = 1;
+      if (stage)
+        snowmobile(crew[i], t + i, walking || trip, carrying, stage === 2);
+      else courier(crew[i].animal, t + i, walking || trip, carrying);
+    });
+  }
+  for (const layer of layers.sort((a, b) => a.depth - b.depth)) {
     c.save();
-    c.translate(snap(layer.x), snap(layer.y));
+    c.translate(snap(layer.x), snap(layer.y - layer.lift));
     if (
       layer.y > state.y + 4 &&
       layer.y < state.y + 48 &&
@@ -494,16 +1434,27 @@ function draw() {
     layer.paint();
     c.restore();
   }
+  while (effects.length && now - effects[0].start > 0.32) effects.shift();
+  for (const hit of effects)
+    paintStrike(
+      hit,
+      now - hit.start,
+      state.axe,
+      elevation(hit.x, hit.y),
+      calm(),
+    );
   for (const item of pickups) {
     const u = (now - item.start) / 0.19;
     if (u < 0) continue;
     const x = item.x + (state.x - face * 12 - item.x) * u;
     const y =
       item.y +
-      (state.y - 7 - Math.min(14, item.slot) * 3 - item.y) * u -
+      (state.y - jump.height - 7 - Math.min(3, item.slot) * 3 - item.y) * u -
       60 * u * (1 - u);
     log(x - 7, y);
   }
+  if (haulLabel && now - haulLabel.start < 0.55)
+    paintHaul(haulLabel, now - haulLabel.start, calm());
   while (bursts.length && now - bursts[0].start > 0.42) bursts.shift();
   for (const { x, y, color, start } of bursts) {
     const age = (now - start) / 0.42;
@@ -513,31 +1464,38 @@ function draw() {
       const lift = 20 + 12 * Math.cos(i * 4);
       c.fillRect(
         snap(x + i * 8 * age),
-        snap(y - lift * 4 * age * (1 - age)),
+        snap(y - elevation(x, y) - lift * 4 * age * (1 - age)),
         2,
         2,
       );
     }
   }
   c.globalAlpha = 1;
-  label(market.x, market.y - 45, "SELL", "#ffe585");
-  label(camp.x, camp.y + 17, "HEAL", "#ffb1b9");
+  if (!raid && !rescue) {
+    label(market.x, market.y - 45, "SELL", "#ffe585");
+    label(camp.x, camp.y + 17, "HEAL", "#ffb1b9");
+  }
+  for (const shot of garrison.arrows) arrow(shot);
   c.restore();
+  c.save();
+  c.scale(zoom, zoom);
   for (let i = 0; i < (w * h) / 950; i++) {
     const x = (i * 73 + Math.sin(i + t) * 4 + w) % w;
     const y = (i * 97 + t * (8 + (i % 17))) % h;
     c.fillStyle = "#ffffffbc";
     c.fillRect(snap(x), snap(y), 1.5, 1.5);
   }
+  c.restore();
 }
 let lastSave = 0;
 function loop(ms) {
-  now = ms / 1000;
-  const dt = Math.min(0.05, now - last);
-  last = now;
-  if (!shop.open && !document.hidden) {
+  const dt = Math.min(0.05, ms / 1000 - last);
+  last = ms / 1000;
+  if (!shop.open && !atlas.open && !document.hidden) {
+    now += dt;
     tick(dt);
     draw();
+    drawMap(now);
     hud();
     if (dirty && now - lastSave > 0.8) {
       save();

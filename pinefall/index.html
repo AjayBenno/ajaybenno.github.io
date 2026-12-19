@@ -9,6 +9,7 @@
     <title>Pinefall · Pip’s winter adventure</title>
     <link rel="stylesheet" href="snow.css" />
     <script type="module" src="game.js"></script>
+    <script type="module" src="music.js"></script>
   </head>
   <body>
     <canvas
@@ -17,27 +18,283 @@
     ></canvas>
     <header>
       <a href="../" aria-label="Exit to Ajay’s site">‹</a>
-      <div id="player">Pip <span id="hp"></span></div>
-      <div class="bag"><span id="logs"></span><span id="coins"></span></div>
-      <button id="shop">Gear</button>
+      <div id="player">
+        <span>Pip <span id="level"></span></span><span id="hp"></span
+        ><span id="xp"></span>
+      </div>
+      <div class="bag">
+        <span id="logs" title="Logs"></span><span id="meat" title="Meat"></span
+        ><span id="coins" title="Coins"></span>
+      </div>
+      <button id="shop" aria-keyshortcuts="E" title="Toggle Gear (E)">
+        Gear <kbd>E</kbd>
+      </button>
     </header>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="delivery-icon" viewBox="0 0 24 24">
+        <path fill="#232441" d="M2 6h5V2h10v4h5v15H2z" />
+        <path fill="#f19b45" d="M4 8h16v11H4z" />
+        <path fill="#804137" d="M4 12h16v6H4z" />
+        <path fill="#ffdc66" d="M9 4h6v2H9zm1 7h4v4h-4z" />
+      </symbol>
+      <symbol id="archery-icon" viewBox="0 0 24 24">
+        <path
+          stroke="#232441"
+          stroke-width="5"
+          fill="none"
+          d="M2 3q20 0 19 19M4 20 20 4"
+        />
+        <path
+          stroke="#e6894d"
+          stroke-width="2"
+          fill="none"
+          d="M2 3q20 0 19 19M4 20 20 4"
+        />
+        <path fill="#86faff" stroke="#232441" d="M13 3h8v8z" />
+      </symbol>
+      <symbol id="luck-icon" viewBox="0 0 24 24">
+        <path fill="#232441" d="M10 23v-4H1l5-7H4L12 0l8 12h-2l5 7h-9v4z" />
+        <path fill="#ffb529" d="M5 17l5-7H8l4-6 4 6h-2l5 7z" />
+        <path fill="#fff9bc" d="M10 8h4v2h-4zm-2 5h7v2H8z" />
+      </symbol>
+      <symbol id="speed-icon" viewBox="0 0 24 24">
+        <path
+          fill="#232441"
+          d="M2 3h12v6h4v2h4v7H2zM6 18h3v2h6v-2h3v2h3v2H3v-2h3z"
+        />
+        <path fill="#864ddd" d="M4 5h8v6h4v2h4v3H4z" />
+        <path fill="#fff4b0" d="M4 5h8v2H4zm4 4h5v2H8zm3 3h4v2h-4z" />
+      </symbol>
+      <symbol id="axe-icon" viewBox="0 0 24 24">
+        <path
+          fill="#232441"
+          d="M1 19h2v-2h2v-2h2v-2h2v-2h2V9h2V7h2V5h2V3h4v4h-2v2h-2v2h-2v2h-2v2h-2v2H9v2H7v2H5v2H1z"
+        />
+        <path
+          fill="#ca7143"
+          d="M3 19h2v-2h2v-2h2v-2h2v-2h2V9h2v2h-2v2h-2v2H9v2H7v2H5v2H3z"
+        />
+        <path
+          fill="#232441"
+          d="M7 1h8v2h2v4h4v2h2v8h-2v2h-3v-2h-3v-3h-3v-3H9V8H6V5H4V3h3z"
+        />
+        <path
+          fill="currentColor"
+          d="M8 3h6v2h1v4h4v1h2v6h-3v-2h-2v-2h-3V9h-3V7H8z"
+        />
+        <path fill="#fff" d="M8 3h5v2H8zm11 7h2v5h-2z" />
+        <path fill="#ffbc38" d="M12 6h2v3h-2zm3 4h3v2h-3zM4 18h2v2H4z" />
+      </symbol>
+      <symbol id="coat-icon" viewBox="0 0 24 24">
+        <path
+          fill="#232441"
+          d="M7 1h10v2h2v3h3v3h2v10h-5v4H5v-4H0V9h2V6h3V3h2z"
+        />
+        <path
+          fill="currentColor"
+          d="M7 3h10v5h3v2h2v7h-3v-6h-2v10H7V11H5v6H2v-7h2V8h3z"
+        />
+        <path fill="#452a72" d="M8 3h8v3h-2v2h-4V6H8zm3 7h2v11h-2z" />
+        <path
+          fill="#fff9e6"
+          d="M6 5h2v2h2v2h4V7h2V5h2v4h-3v2H9V9H6zM2 15h3v2H2zm17 0h3v2h-3z"
+        />
+        <path fill="#ffcf55" d="M11 11h2v3h-2zm-4 6h3v2H7zm7 0h3v2h-3z" />
+      </symbol>
+    </svg>
+    <nav id="shortcuts" aria-label="Game shortcuts">
+      <button id="quick-axe" aria-keyshortcuts="1">
+        <kbd>1</kbd><svg aria-hidden="true"><use href="#axe-icon" /></svg>
+        <span>Axe</span><small></small>
+      </button>
+      <button id="quick-coat" aria-keyshortcuts="2">
+        <kbd>2</kbd><svg aria-hidden="true"><use href="#coat-icon" /></svg>
+        <span>Coat</span><small></small>
+      </button>
+      <button id="quick-max" aria-keyshortcuts="Q 7" disabled>
+        <kbd>Q</kbd><b>Max</b><span></span><small></small>
+      </button>
+      <button
+        id="quick-home"
+        aria-keyshortcuts="R H"
+        title="Return to camp (R)"
+      >
+        <kbd>R</kbd>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="#232441"
+            d="M1 10h3V7h3V4h3V2h4v2h3v3h3v3h3v3h-2v9H3v-9H1z"
+          />
+          <path fill="#bd7045" d="M5 12h14v8H5z" />
+          <path fill="#ffce56" d="M7 14h3v4H7z" />
+          <path fill="#572e40" d="M12 14h5v6h-5z" />
+          <path fill="#fff" d="M5 10h2V8h3V6h4v2h3v2h2v2H5z" />
+        </svg>
+        <span>Home</span>
+      </button>
+    </nav>
+    <div id="upgrade" popover="manual" role="status">
+      <div class="halo"></div>
+      <svg aria-hidden="true"><use /></svg>
+      <div class="sparks"></div>
+      <strong></strong><span></span>
+    </div>
+
+    <button
+      id="open-map"
+      aria-label="Open world map"
+      title="World map (M)"
+      aria-keyshortcuts="M"
+      aria-haspopup="dialog"
+    >
+      <canvas
+        id="minimap"
+        width="144"
+        height="144"
+        aria-label="Explored terrain. Gold paws hint at nearby companions. Purple marks you, red marks captives and green marks rescues."
+      ></canvas>
+      <kbd>M</kbd>
+    </button>
+    <button
+      id="jump"
+      aria-keyshortcuts="Space"
+      title="Tap Space to jump, hold to fly"
+      aria-label="Jump, hold to fly"
+    >
+      <span>↑</span><b id="jump-label">Jump</b><small>Hold to fly</small>
+    </button>
     <div id="stick"><i></i></div>
+    <div id="objective">
+      <div id="tracker" hidden aria-label="Nearest companion">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <circle
+            cx="16"
+            cy="16"
+            r="15"
+            fill="#13152e"
+            stroke="#ffa832"
+            stroke-width="2"
+          />
+          <path id="needle" fill="#ffde46" d="M5 6 28 16 5 26 10 16Z" />
+        </svg>
+        <span id="target-name"></span>
+        <span id="target-range"></span>
+        <kbd id="target-keys"></kbd>
+      </div>
+      <div id="order"></div>
+      <div id="meter"><span></span></div>
+      <div id="shipping"></div>
+      <div id="flight" hidden>
+        <span id="flight-name"></span>
+        <div><b id="fuel"></b></div>
+      </div>
+      <div id="charge" hidden></div>
+    </div>
     <footer>
       <div id="hint"></div>
       <div id="mission" role="status"></div>
     </footer>
-    <dialog>
-      <h1>Pinefall</h1>
+    <dialog id="gear">
+      <h1 tabindex="-1" autofocus>Workshop</h1>
+      <div id="progress"></div>
       <div id="balance"></div>
-      <button id="axe"></button>
-      <button id="pack"></button>
-      <button id="coat"></button>
-      <p>
-        Walk up to pines to chop, the striped stall to trade, or bears to fight.
-        Rest at the campfire to heal.
-      </p>
-      <div id="record"></div>
-      <button id="resume">Back to the snow</button>
+      <button id="max"></button>
+      <section id="workshop">
+        <button id="axe"></button>
+        <button id="coat"></button>
+        <button id="delivery"></button>
+        <button id="archery"></button>
+        <button id="luck"></button>
+        <button id="speed"></button>
+      </section>
+      <details>
+        <summary id="flight-title">Flight</summary>
+        <p>
+          Tap Space or Jump to hop. Hold to fly, release to land. Airtime
+          unlocks longer, faster flights on your next takeoff. Land to fight or
+          chop.
+        </p>
+        <p id="airtime"></p>
+        <div id="flight-levels"></div>
+      </details>
+      <details>
+        <summary>Axe skills</summary>
+        <p>
+          Move close to attack. Axes target enemies first. Critical hits also
+          multiply wood.
+        </p>
+        <div id="skills"></div>
+      </details>
+      <button id="calm"></button>
+      <div id="fort"></div>
+      <details>
+        <summary id="roster">Rescue team</summary>
+        <p>
+          Follow gold paw prints toward hidden companions. Red markers show
+          cages, green markers show rescues. Find cages in snowy clearings. Walk
+          into the ring to fight or run away to retreat. Move close to attack
+          and jump over red warnings. Each rescued friend sells cargo. Rabbit,
+          Owl, Raccoon and Cat also defend towers.
+        </p>
+        <div id="seed"></div>
+        <div id="crew"></div>
+      </details>
+      <button id="raid"></button>
+      <details>
+        <summary>Village &amp; perks</summary>
+        <div id="guards"></div>
+        <div id="xpDetails"></div>
+        <p>
+          From camp, head west for Jade Hollow, south for Emberwood, east for
+          Frostspire or north for Violet Ridge. Move toward a ledge and press
+          Space or tap Jump.
+        </p>
+        <div id="perks"></div>
+
+        <p>
+          Chain five trees within two seconds of each other for double wood.
+          Rescued animals sell automatically. Walk to the stall for an instant
+          sale. Logs pay 3 coins and meat pays 12.
+        </p>
+        <div id="record"></div>
+      </details>
+      <button id="chop-sounds"></button>
+      <div class="options soundtrack">
+        <button id="music">Music off</button>
+        <button id="next-song" aria-keyshortcuts="N" title="Next track (N)">
+          <span id="song" aria-live="polite"></span> ▸▸ <kbd>N</kbd>
+        </button>
+      </div>
+      <div class="options">
+        <button id="home">Return to camp</button>
+        <button id="resume">Resume</button>
+      </div>
+    </dialog>
+    <dialog id="atlas" aria-labelledby="map-title">
+      <div class="map-heading">
+        <h1 id="map-title">World map</h1>
+        <button
+          id="close-map"
+          aria-label="Close map"
+          title="Close (M or Escape)"
+          autofocus
+        >
+          ×
+        </button>
+      </div>
+      <canvas
+        width="720"
+        height="720"
+        id="terrain-map"
+        aria-label="Explored terrain, gold paw hints and discovered rescues"
+      ></canvas>
+      <div class="legend">
+        <span>You</span><span>Camp</span><span>Captive</span><span>Saved</span
+        ><span>Hint</span>
+      </div>
+      <div class="map-heading">
+        <span id="map-stats"></span><button id="map-view">Nearby</button>
+      </div>
     </dialog>
   </body>
 </html>
