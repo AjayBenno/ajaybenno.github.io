@@ -1,3 +1,6 @@
+import { trailAhead, collectPrint, enterClearing } from "./trail.js";
+import { runClock, formatTime, newRun } from "./run.js";
+import { victoryStage } from "./victory.js";
 import { chopAudio } from "./chop-audio.js";
 import { contact, fallDuration, cutPines } from "./chopping.js";
 import { volley, skills } from "./strikes.js";
@@ -50,6 +53,7 @@ import {
 } from "./world.js";
 import {
   canvas,
+  onCanvas,
   cacheSprite,
   c,
   wings,
@@ -64,6 +68,7 @@ import {
   arrow,
   box,
   pine,
+  pawPrint,
   log,
   person,
   cabin,
@@ -75,12 +80,16 @@ import {
 } from "./art.js";
 const $ = (id) => document.getElementById(id);
 const shop = $("gear"),
-  atlas = $("atlas");
+  atlas = $("atlas"),
+  victory = $("victory"),
+  confirmReset = $("confirm-reset");
 const key = "pinefall.v1";
 
 let world;
 const fresh = {
   seed: Math.floor(Math.random() * 4294967296),
+  elapsed: 0,
+  finished: false,
   x: 0,
   y: 0,
   hp: 5,
@@ -101,6 +110,7 @@ const fresh = {
   wildlife: {},
   orders: 0,
   rescued: [],
+  paws: [],
   deliveredLogs: 0,
   deliveredMeat: 0,
   bonusXP: 0,
@@ -120,6 +130,7 @@ try {
     data.stumps
   ) {
     state = { ...fresh, ...data };
+    if (state.rescued.length === crew.length) state.finished = true;
     state.bears?.forEach((bear, i) => {
       if (bear.hp !== homeBears[i]?.max)
         state.wildlife["home" + i] = {
@@ -132,6 +143,9 @@ try {
 } catch {
   saved = false;
 }
+const timer = runClock(state);
+let resetting = false,
+  stageStart = 0;
 let dirty = false;
 function prune() {
   const time = Date.now();
@@ -143,6 +157,7 @@ function prune() {
     if (change.expires <= time) delete state.wildlife[id];
 }
 function save() {
+  if (resetting) return;
   prune();
   try {
     localStorage.setItem(key, JSON.stringify(state));
@@ -177,7 +192,8 @@ jumpButton.onclick = (e) => {
 const recruitedGuard = (post) =>
   state.rescued.some((id) => crew[id].animal === post.animal);
 const garrison = createGuard(recruitedGuard);
-let rescue = null;
+let rescue = null,
+  trail = null;
 const encounters = clearings.map((site) => startRescue(site));
 let raid = null,
   zoom = 1;
@@ -231,6 +247,12 @@ function flightProgress() {
     : "Final form";
 }
 function gear() {
+  $("results").hidden = !state.finished;
+  $("run-time").textContent =
+    (state.finished ? "Final time · " : "Run time · ") +
+    (state.finished && !state.elapsed
+      ? "Untimed"
+      : formatTime(state.elapsed, true));
   const rank = flightRank(state.airtime);
   $("flight-title").textContent =
     "Flight · " + flightForms[rank].name + " · " + (rank + 1) + "/5";
@@ -352,13 +374,50 @@ function stopMoving() {
   $("stick").style.display = "none";
 }
 function stop() {
+  timer.pause();
   stopMoving();
   jumpPointer = null;
   keys.clear();
-  if (dirty) save();
+  if (dirty || state.elapsed) save();
 }
+function showResult() {
+  stop();
+  shop.close();
+  set(
+    "final-time",
+    state.finished && !state.elapsed
+      ? "Untimed"
+      : formatTime(state.elapsed, true),
+  );
+  set("final-seed", "Seed " + state.seed + " · Level " + level());
+  stageStart = performance.now();
+  victory.showModal();
+}
+function restart() {
+  resetting = true;
+  try {
+    localStorage.setItem(key, JSON.stringify(newRun(state)));
+  } catch {
+    try {
+      if (localStorage.getItem(key)) {
+        resetting = false;
+        $("reset-error").hidden = false;
+        if (!confirmReset.open) confirmReset.showModal();
+        return;
+      }
+    } catch {}
+  }
+  location.reload();
+}
+$("reset-run").onclick = () => confirmReset.showModal();
+$("cancel-reset").onclick = () => confirmReset.close();
+$("new-world").onclick = restart;
+$("try-again").onclick = restart;
+$("continue").onclick = () => victory.close();
+$("results").onclick = showResult;
 let nearbyView = false;
 function displayAtlas() {
+  trackCompanion();
   drawAtlas($("terrain-map"), nearbyView);
   $("map-view").textContent = nearbyView ? "Full map" : "Nearby";
   $("map-stats").textContent =
@@ -428,7 +487,15 @@ const shortcuts = {
   KeyH: "quick-home",
 };
 window.addEventListener("keydown", (e) => {
-  if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
+  if (
+    victory.open ||
+    confirmReset.open ||
+    e.metaKey ||
+    e.altKey ||
+    e.ctrlKey ||
+    e.isComposing
+  )
+    return;
   const action = shortcuts[e.code];
   if (atlas.open && action !== "open-map" && action !== "shop") return;
   if (e.code === "Space" && !shop.open) {
@@ -728,13 +795,30 @@ function tick(dt) {
   }
   loadWorld();
   const time = Date.now();
+  const previousTrail = trail;
+  trail = raid || rescue ? null : trailAhead(state, clearings, trail);
   if (!raid && !rescue && !jump.form) {
+    const print = walking && collectPrint(state, trail, previousTrail);
+    if (print) {
+      burst(print.x, print.y, "#ffb229");
+      say(
+        state.paws.length === 3
+          ? "★ Extra rescue heart ready!"
+          : "Gold prints · " + state.paws.length + "/3",
+        1.25,
+      );
+      dirty = true;
+    }
     rescue =
       encounters.find(
         (f) =>
           !state.rescued.includes(f.index) && distance(state, f.site) < radius,
       ) ?? null;
-    if (rescue) garrison.arrows.length = 0;
+    if (rescue) {
+      enterClearing(state, rescue);
+      trail = null;
+      garrison.arrows.length = 0;
+    }
   }
   if (rescue && distance(state, rescue.site) > radius + 35) {
     encounters[rescue.index] = startRescue(rescue.site);
@@ -764,6 +848,10 @@ function tick(dt) {
       for (let i = -2; i <= 2; i++)
         burst(state.x + i * 12, state.y - 14, rescue.friend.paint);
       rescue = null;
+      if (state.rescued.length === crew.length) {
+        timer.finish();
+        showResult();
+      }
       save();
     } else if (outcome === "lost") {
       encounters[rescue.index] = startRescue(rescue.site);
@@ -992,6 +1080,7 @@ function updateOrder() {
   }
   if (distance(state, origin) < 130 && harvested() >= 24)
     return "← Jade Hollow · Frostspire →";
+  if (trail && !harvested()) return "Follow the prints · 3 gold for +1 ♥";
   return "Run past pines · Chain 5 for 2× wood";
 }
 function set(id, value) {
@@ -1007,10 +1096,14 @@ function trackCompanion() {
   set("target-range", landing ? "Land here" : Math.ceil(target.range) + " m");
   set("target-keys", target.keys);
   $("needle").style.transform = "rotate(" + target.angle + "rad)";
-  return target;
 }
 function hud() {
-  const target = trackCompanion();
+  set(
+    "timer",
+    state.finished && !state.elapsed ? "Done" : formatTime(state.elapsed),
+  );
+  set("rescues", state.rescued.length + "/" + crew.length);
+  const target = trail;
   set(
     "jump-label",
     jump.form
@@ -1051,8 +1144,16 @@ function hud() {
   set("meat", String(state.meat));
   set("coins", String(state.coins));
   if (rescue) {
-    set("hp", "♥".repeat(rescue.lives) + "♡".repeat(4 - rescue.lives));
-    set("shipping", innerHeight <= 480 ? "" : rescue.region.name);
+    set(
+      "hp",
+      "♥".repeat(rescue.lives) + "♡".repeat(rescue.maxLives - rescue.lives),
+    );
+    set(
+      "shipping",
+      innerHeight <= 480
+        ? ""
+        : rescue.region.name + (rescue.maxLives === 5 ? " · Bonus ♥" : ""),
+    );
     set("order", rescue.friend.boss + " · " + rescue.hp + "/" + rescue.max);
     $("objective").classList.remove("ready");
     $("meter").firstElementChild.style.transform =
@@ -1093,18 +1194,22 @@ function hud() {
   const orderHint = updateOrder();
   if (jump.form) {
     set("hint", flightProgress());
-    set("mission", jump.remaining ? "Release to land" : "Landing…");
+    set(
+      "mission",
+      jump.remaining
+        ? target?.range < radius
+          ? "Land here to rescue " + crew[target.site.index].name
+          : "Release to land"
+        : "Landing…",
+    );
     return;
   }
   if (target && target.range < 220 && now >= until) {
-    set("hint", teamSize(state) + "/" + crew.length + " rescued");
     set(
-      "mission",
-      direction(target.site) +
-        " " +
-        crew[target.site.index].name +
-        " needs help!",
+      "hint",
+      state.paws.length === 3 ? "Extra heart ready" : "Enter the clearing",
     );
+    set("mission", crew[target.site.index].name + " needs help!");
     return;
   }
   set(
@@ -1259,6 +1364,22 @@ function draw() {
       )
         arena(fight, t, place);
     }
+  for (const print of trail?.prints ?? []) {
+    const lift = elevation(print.x, print.y);
+    if (
+      print.gold ||
+      jump.form ||
+      (state.paws.length === 3 && print.distance <= 96)
+    ) {
+      place(
+        print.x,
+        print.y,
+        () => pawPrint({ ...print, x: 0, y: 0 }, t),
+        state.y + 500,
+        lift,
+      );
+    } else pawPrint({ ...print, y: print.y - lift }, t);
+  }
   const tier = tierFor(harvested());
   if (tier >= 3)
     place(0, -110, () => {
@@ -1491,13 +1612,37 @@ let lastSave = 0;
 function loop(ms) {
   const dt = Math.min(0.05, ms / 1000 - last);
   last = ms / 1000;
-  if (!shop.open && !atlas.open && !document.hidden) {
+  if (victory.open && !document.hidden) {
+    onCanvas($("stage"), () =>
+      victoryStage(state, calm() ? 1 : Math.max(0, ms - stageStart) / 1000),
+    );
+  } else if (
+    !shop.open &&
+    !atlas.open &&
+    !confirmReset.open &&
+    !document.hidden
+  ) {
+    if (
+      !state.finished &&
+      (state.elapsed > 0 ||
+        keys.size ||
+        pointer ||
+        jumpPointer !== null ||
+        jump.height > elevation(state.x, state.y) ||
+        rescue)
+    ) {
+      timer.start();
+      timer.tick();
+    }
     now += dt;
     tick(dt);
     draw();
     drawMap(now);
     hud();
-    if (dirty && now - lastSave > 0.8) {
+    if (
+      (dirty || (state.elapsed > 0 && !state.finished)) &&
+      now - lastSave > 0.8
+    ) {
       save();
       lastSave = now;
     }

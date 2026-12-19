@@ -164,23 +164,11 @@
       <span>↑</span><b id="jump-label">Jump</b><small>Hold to fly</small>
     </button>
     <div id="stick"><i></i></div>
+    <div id="run-hud" aria-label="Rescue run">
+      <span id="timer" role="timer">00:00</span>
+      <span id="rescues"></span>
+    </div>
     <div id="objective">
-      <div id="tracker" hidden aria-label="Nearest companion">
-        <svg viewBox="0 0 32 32" aria-hidden="true">
-          <circle
-            cx="16"
-            cy="16"
-            r="15"
-            fill="#13152e"
-            stroke="#ffa832"
-            stroke-width="2"
-          />
-          <path id="needle" fill="#ffde46" d="M5 6 28 16 5 26 10 16Z" />
-        </svg>
-        <span id="target-name"></span>
-        <span id="target-range"></span>
-        <kbd id="target-keys"></kbd>
-      </div>
       <div id="order"></div>
       <div id="meter"><span></span></div>
       <div id="shipping"></div>
@@ -198,6 +186,8 @@
       <h1 tabindex="-1" autofocus>Workshop</h1>
       <div id="progress"></div>
       <div id="balance"></div>
+      <div id="run-time"></div>
+      <button id="results" hidden>Replay celebration</button>
       <button id="max"></button>
       <section id="workshop">
         <button id="axe"></button>
@@ -230,11 +220,12 @@
       <details>
         <summary id="roster">Rescue team</summary>
         <p>
-          Follow gold paw prints toward hidden companions. Red markers show
-          cages, green markers show rescues. Find cages in snowy clearings. Walk
-          into the ring to fight or run away to retreat. Move close to attack
-          and jump over red warnings. Each rescued friend sells cargo. Rabbit,
-          Owl, Raccoon and Cat also defend towers.
+          Follow tracks in the snow. Collect three gold prints on foot for an
+          extra heart in your next rescue. Open the map for a compass. Red
+          markers show cages, green markers show rescues. Find cages in snowy
+          clearings. Walk into the ring to fight or run away to retreat. Move
+          close to attack and jump over red warnings. Each rescued friend sells
+          cargo. Rabbit, Owl, Raccoon and Cat also defend towers.
         </p>
         <div id="seed"></div>
         <div id="crew"></div>
@@ -269,6 +260,7 @@
         <button id="home">Return to camp</button>
         <button id="resume">Resume</button>
       </div>
+      <button id="reset-run">Restart with new seed</button>
     </dialog>
     <dialog id="atlas" aria-labelledby="map-title">
       <div class="map-heading">
@@ -282,6 +274,22 @@
           ×
         </button>
       </div>
+      <div id="tracker" hidden aria-label="Nearest companion">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <circle
+            cx="16"
+            cy="16"
+            r="15"
+            fill="#13152e"
+            stroke="#ffa832"
+            stroke-width="2"
+          />
+          <path id="needle" fill="#ffde46" d="M5 6 28 16 5 26 10 16Z" />
+        </svg>
+        <span id="target-name"></span>
+        <span id="target-range"></span>
+        <kbd id="target-keys"></kbd>
+      </div>
       <canvas
         width="720"
         height="720"
@@ -294,6 +302,34 @@
       </div>
       <div class="map-heading">
         <span id="map-stats"></span><button id="map-view">Nearby</button>
+      </div>
+    </dialog>
+    <dialog id="confirm-reset" aria-labelledby="reset-title">
+      <h1 id="reset-title">Start a new run?</h1>
+      <p>
+        This replaces your current world, companions, upgrades and time. Your
+        next world will have a new seed.
+      </p>
+      <p id="reset-error" hidden>
+        Could not save a new world. Your current run is still here.
+      </p>
+      <button id="cancel-reset" autofocus>Keep this run</button>
+      <button id="new-world">Reset &amp; start fresh</button>
+    </dialog>
+    <dialog id="victory" aria-labelledby="win-title">
+      <canvas
+        id="stage"
+        width="400"
+        height="250"
+        aria-label="Pip takes the crown as all twenty companions cheer"
+      ></canvas>
+      <div id="scorecard">
+        <h1 id="win-title">All friends home!</h1>
+        <div>20 of 20 rescued</div>
+        <strong id="final-time"></strong>
+        <p id="final-seed"></p>
+        <button id="try-again">Try again · New seed</button>
+        <button id="continue" autofocus>Keep exploring</button>
       </div>
     </dialog>
   </body>

@@ -1,14 +1,22 @@
 export const canvas = document.querySelector("canvas");
 export let c = canvas.getContext("2d", { alpha: false });
+export function onCanvas(surface, paint) {
+  const screen = c;
+  c = surface.getContext("2d");
+  try {
+    paint();
+  } finally {
+    c = screen;
+  }
+}
 export function cacheSprite(paint) {
   const sheet = document.createElement("canvas");
   sheet.width = 64;
   sheet.height = 72;
-  const screen = c;
-  c = sheet.getContext("2d");
-  c.translate(32, 60);
-  paint();
-  c = screen;
+  onCanvas(sheet, () => {
+    c.translate(32, 60);
+    paint();
+  });
   return () => c.drawImage(sheet, -32, -60);
 }
 const ink = "#212341",
@@ -857,4 +865,38 @@ export function wings(rank, t) {
     }
     c.restore();
   }
+}
+
+export function pawPrint(point, t) {
+  c.save();
+  c.translate(point.x, point.y);
+  const { gold, distance } = point;
+  c.globalAlpha = Math.min(
+    1,
+    Math.max(0, (182 - distance) / 36),
+    Math.max(0, (distance - 12) / 16),
+  );
+  if (gold) {
+    oval(0, 1, 11, 11, ink);
+    oval(0, 0, 10, 10, "#dd7934");
+    oval(0, -1, 9, 9, "#ffdf54");
+    box(-5, -8, 8, 1, snow);
+    const size = 2 + Math.round(Math.sin(t * 5));
+    box(8 - size, -9, 2 * size + 1, 1, "#ffab24");
+    box(8, -9 - size, 1, 2 * size + 1, "#ffab24");
+    box(7, -10, 3, 3, snow);
+  } else c.scale(0.76, 0.76);
+  c.rotate(point.angle + Math.PI / 2);
+  function pad(x, y, w, h) {
+    if (!gold) oval(x, y + 1, w + 1, h + 1, "#f6ffff");
+    oval(x, y, w, h, gold ? ink : "#475982");
+    if (!gold) oval(x, y + 1, w - 1, h - 1, "#829dc5");
+  }
+  for (const side of [-1, 1]) {
+    pad(side * 2, -5, 1, 2);
+    pad(side * 5, -2, 1, 2);
+  }
+  pad(0, 2, 3, 2);
+  box(-4, 3, 9, 2, gold ? ink : "#475982");
+  c.restore();
 }

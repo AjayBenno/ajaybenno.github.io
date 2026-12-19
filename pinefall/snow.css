@@ -1109,8 +1109,8 @@ body {
   gap: 7px;
   justify-content: center;
   padding: 5px 9px;
-  margin: -5px -11px 5px;
-  border-radius: 7px 7px 0 0;
+  margin: 8px 0 0;
+  border-radius: 7px;
   color: #181831;
   background: #ffda58;
   font-size: clamp(18px, 4vw, 22px);
@@ -1135,29 +1135,134 @@ body {
     display: none;
   }
 }
-@media (max-height: 480px) {
+@media (max-height: 470px) and (min-width: 530px) {
+  #atlas:has(#tracker:not([hidden])) #terrain-map {
+    grid-row: 1/5;
+  }
   #tracker:not([hidden]) {
-    margin: -3px -8px 3px;
-    padding: 2px 6px;
-    font-size: 17px;
+    font-size: 16px;
+    padding: 3px;
+    gap: 4px;
+    margin: 0;
   }
   #tracker svg {
-    width: 23px;
-    height: 23px;
+    width: 20px;
+    height: 20px;
   }
-  #objective:has(#flight:not([hidden])) #shipping {
+  #target-keys {
     display: none;
   }
 }
 @media (max-height: 480px) {
-  #objective:has(#tracker:not([hidden])):has(#flight:not([hidden]))
-    :is(#order, #meter, #flight-name) {
+  #objective:has(#flight:not([hidden])) #shipping {
     display: none;
   }
-  #objective:has(#tracker:not([hidden])) #shipping {
-    display: none;
+}
+#run-hud {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(var(--map-bottom) + var(--map-size) + 112px);
+  width: var(--map-size);
+  border: 2px solid #141535;
+  background: #242644;
+  border-radius: 9px;
+  padding: 5px 3px;
+  color: #fff;
+  display: flex;
+  justify-content: space-evenly;
+  font-size: clamp(16px, 2.6vmin, 21px);
+  pointer-events: none;
+}
+#timer,
+#run-time {
+  font-variant-numeric: tabular-nums;
+}
+#rescues {
+  color: #ffdb58;
+}
+#results[hidden] {
+  display: none;
+}
+#reset-run,
+#new-world {
+  background: #ffab94;
+  box-shadow:
+    inset 0 -5px #dc7167,
+    0 3px #232441;
+}
+#victory {
+  padding: 0;
+  background: #211e46;
+  color: white;
+  border: 4px solid #ffcf58;
+  width: min(94vw, 560px, calc(145dvh - 365px));
+  min-width: min(94vw, 315px);
+  max-height: 96dvh;
+  box-shadow:
+    0 6px #ad542a,
+    0 12px 60px #171634aa;
+  border-radius: 18px;
+}
+#victory::backdrop {
+  background: #121335cc;
+}
+#stage {
+  position: static;
+  display: block;
+  height: auto;
+  aspect-ratio: 400/250;
+}
+#scorecard {
+  padding: 14px 20px 18px;
+}
+#scorecard h1 {
+  color: #ffdc5c;
+  font-size: clamp(31px, 6vmin, 45px);
+  margin: 0 0 4px;
+  text-shadow: 0 3px #8d392b;
+}
+#final-time {
+  display: block;
+  font-size: clamp(46px, 9vmin, 68px);
+  color: #83f8e2;
+  font-weight: 400;
+}
+#final-seed {
+  color: #ccc4ee;
+}
+#scorecard button {
+  color: #242343;
+  margin: 10px auto 0;
+  max-width: 310px;
+}
+#continue {
+  background: #fff7e5;
+  box-shadow:
+    inset 0 -4px #d5bbbc,
+    0 3px #141535;
+}
+@media (max-height: 480px) {
+  #run-hud {
+    bottom: auto;
+    top: 53px;
+    right: 8px;
   }
-  #objective:has(#tracker:not([hidden])) #flight > div {
-    margin-top: 0;
+}
+@media (min-aspect-ratio: 6/5) {
+  #victory[open] {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr;
+    align-items: center;
+    width: min(94vw, 1000px, 145dvh);
+  }
+  #scorecard {
+    padding: 10px;
+    font-size: 18px;
+  }
+  #scorecard button {
+    font-size: 18px;
+  }
+  #scorecard h1 {
+    font-size: clamp(24px, 5vmin, 40px);
   }
 }
